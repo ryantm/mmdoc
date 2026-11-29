@@ -1,10 +1,11 @@
 project('mmdoc', 'c',
   version : '0.31.0',
   license : 'CC0-1.0',
-  default_options : ['c_std=gnu23'],
+  default_options : ['c_std=gnu23', 'warning_level=2'],
 )
 
 possible_cc_flags = [
+  '-Wshadow',
   '-ffast-math',
   '-fno-common',
   '-fdiagnostics-show-option',
@@ -29,3 +30,4 @@ threads = dependency('threads', required: true)
 
 subdir('src')
 subdir('test')
+install_man('doc/mmdoc.1')

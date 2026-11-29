@@ -44,7 +44,7 @@ int mmdoc_refs(Array *md_refs, char *path) {
   if (failed)
     return 1;
   if (md_refs->used == 0) {
-    printf("Error %s didn't reference any anchor.\n", path);
+    fprintf(stderr, "Error %s didn't reference any anchor.\n", path);
     return 1;
   }
   return 0;

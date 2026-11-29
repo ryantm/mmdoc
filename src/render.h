@@ -32,14 +32,13 @@ typedef struct {
 void chapter_outputs_free(ChapterOutputs *out);
 
 /* Returns code-block presence (0/1), or -1 on input/output failure. */
-[[nodiscard]] int mmdoc_render_to_buf(const char *file_path,
-                                      render_type render_type,
+[[nodiscard]] int mmdoc_render_to_buf(const char *file_path, render_type type,
                                       AnchorLocationArray anchor_locations,
                                       const char *multipage_url,
                                       MmdocBuf *out_html);
 
 [[nodiscard]] int mmdoc_render_part(const char *file_path, FILE *output_file,
-                                    render_type render_type,
+                                    render_type type,
                                     AnchorLocationArray anchor_locations,
                                     const char *multipage_url);
 

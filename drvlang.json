@@ -1,6 +1,6 @@
 {
   "drvc": {
-    "files": ["meson.build", "src", "test"],
+    "files": ["meson.build", "doc/mmdoc.1", "src", "test"],
     "libraries": [],
     "tools": [],
     "program": "mmdoc"

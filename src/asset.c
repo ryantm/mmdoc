@@ -223,7 +223,7 @@ const char *asset_file_name(AssetId id) {
 int asset_write_to_file(FILE *file, AssetId id) {
   const AssetDesc *a = &asset_table[id];
   if (fwrite(a->data, 1, a->len, file) != a->len) {
-    printf("Failed to write to file: %s\n", strerror(errno));
+    fprintf(stderr, "Failed to write to file: %s\n", strerror(errno));
     return -1;
   }
   return 0;
@@ -232,21 +232,24 @@ int asset_write_to_file(FILE *file, AssetId id) {
 int asset_write_to_dir(const char *dir, AssetId id) {
   char *asset_path = mmdoc_file_path(dir, asset_file_name(id));
   if (asset_path == nullptr) {
-    printf("Failed to allocate memory at %s line %d\n", __FILE__, __LINE__);
+    fprintf(stderr, "Failed to allocate memory at %s line %d\n", __FILE__,
+            __LINE__);
     return -1;
   }
   FILE *asset_file = fopen(asset_path, "wb");
   if (asset_file == nullptr) {
-    printf("Failed to open file %s for writing: %s\n", asset_path,
-           strerror(errno));
+    fprintf(stderr, "Failed to open file %s for writing: %s\n", asset_path,
+            strerror(errno));
     free(asset_path);
     return -1;
   }
   bool failed = asset_write_to_file(asset_file, id) != 0;
   if (failed)
-    printf("Failed to write to file %s: %s\n", asset_path, strerror(errno));
+    fprintf(stderr, "Failed to write to file %s: %s\n", asset_path,
+            strerror(errno));
   if (fclose(asset_file) != 0) {
-    printf("Failed to close file %s: %s\n", asset_path, strerror(errno));
+    fprintf(stderr, "Failed to close file %s: %s\n", asset_path,
+            strerror(errno));
     failed = true;
   }
   free(asset_path);

@@ -577,7 +577,7 @@ int mmdoc_multi_write_from_chapters(Inputs inputs,
                                     size_t num_workers) {
   char *out = inputs.out_multi;
   if (mkdir_p(out) != 0) {
-    printf("Error recursively making directory %s\n", out);
+    fprintf(stderr, "Error recursively making directory %s\n", out);
     return -1;
   }
 

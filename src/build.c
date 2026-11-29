@@ -369,7 +369,7 @@ int mmdoc_build(Inputs inputs) {
 
   for (size_t k = 0; k < page_count; k++) {
     if (outputs[k].warnings.len > 0)
-      fwrite(outputs[k].warnings.data, 1, outputs[k].warnings.len, stdout);
+      fwrite(outputs[k].warnings.data, 1, outputs[k].warnings.len, stderr);
   }
 
   /* Stage C: Write single-page HTML concurrently with multi-page HTML +

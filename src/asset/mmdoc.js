@@ -26,7 +26,9 @@ if (window.visualViewport) {
 const sidebarMedia = window.matchMedia('(max-width: 700px)')
 
 function getSidebarClosed() {
-  return (localStorage.getItem('sidebar-closed') ?? 'false') === 'true'
+  let closed = null
+  try { closed = localStorage.getItem('sidebar-closed') } catch (error) {}
+  return (closed ?? 'false') === 'true'
 }
 
 function isSidebarVisible() {
@@ -54,8 +56,9 @@ function setSidebarVisible(visible) {
 
 function toggleSidebar() {
   setSidebarVisible(!isSidebarVisible())
-  if (!sidebarMedia.matches)
-    localStorage.setItem('sidebar-closed', String(!isSidebarVisible()))
+  if (!sidebarMedia.matches) {
+    try { localStorage.setItem('sidebar-closed', String(!isSidebarVisible())) } catch (error) {}
+  }
   showCurrentPageInSidebar()
 }
 
@@ -231,11 +234,11 @@ window.addEventListener('load', updateScrollableRegions)
 window.addEventListener('resize', updateScrollableRegions)
 
 // Highlight
-window.addEventListener('load', (event) => {
+window.addEventListener('load', () => {
   let codeElems =
       Array.from(document.querySelectorAll('code')).filter(
         function (elem) {
-          return !elem.parentElement.classList.contains('heade')
+          return !elem.parentElement || !elem.parentElement.classList.contains('header')
         })
   codeElems.forEach(e => e.classList.add('hljs'))
 })

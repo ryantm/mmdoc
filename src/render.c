@@ -259,7 +259,7 @@ typedef struct {
   const char *fixed_multi_prefix; /* non-NULL in standalone MULTIPAGE render */
   const char *heading_prefix;     /* heading/admonition anchor prefix */
   int dual_mode;
-  int print_warnings_stdout;
+  int print_warnings_stderr;
   HtmlPatch *patches;
   size_t patches_used;
   size_t patches_cap;
@@ -429,8 +429,9 @@ static void html_render_inline(HtmlWriter *w, uint32_t id) {
                 buf_append(w->warnings, wb, (size_t)wn);
               free(wb);
             }
-          } else if (w->print_warnings_stdout && fp != nullptr) {
-            printf("Anchor \"%s\" referenced in %s not found.\n", key, fp);
+          } else if (w->print_warnings_stderr && fp != nullptr) {
+            fprintf(stderr, "Anchor \"%s\" referenced in %s not found.\n", key,
+                    fp);
           }
           multi_prefix =
               w->chapter ? w->chapter->multipage_url : w->fixed_multi_prefix;
@@ -1625,7 +1626,7 @@ int mmdoc_render_chapter_from_mddoc(const MdDoc *doc,
 
 /* ---- Single-file HTML render (used by TOC & unit tests) ---- */
 
-int mmdoc_render_to_buf(const char *file_path, render_type render_type,
+int mmdoc_render_to_buf(const char *file_path, render_type type,
                         AnchorLocationArray anchor_locations,
                         const char *multipage_url, MmdocBuf *out_html) {
   *out_html = (MmdocBuf){};
@@ -1641,12 +1642,12 @@ int mmdoc_render_to_buf(const char *file_path, render_type render_type,
       .input_file_path = file_path,
       .anchors = &anchor_locations,
       .fixed_multi_prefix =
-          render_type == RENDER_TYPE_MULTIPAGE ? multipage_url : nullptr,
+          type == RENDER_TYPE_MULTIPAGE ? multipage_url : nullptr,
       .heading_prefix = (multipage_url != nullptr && multipage_url[0] != '\0')
                             ? multipage_url
                             : nullptr,
       .dual_mode = 0,
-      .print_warnings_stdout = 1,
+      .print_warnings_stderr = 1,
   };
   html_render_blocks(&hw, 1, 0);
   md_doc_free(&doc);
@@ -1659,11 +1660,10 @@ int mmdoc_render_to_buf(const char *file_path, render_type render_type,
 }
 
 int mmdoc_render_part(const char *file_path, FILE *output_file,
-                      render_type render_type,
-                      AnchorLocationArray anchor_locations,
+                      render_type type, AnchorLocationArray anchor_locations,
                       const char *multipage_url) {
   MmdocBuf html;
-  int has_code = mmdoc_render_to_buf(file_path, render_type, anchor_locations,
+  int has_code = mmdoc_render_to_buf(file_path, type, anchor_locations,
                                      multipage_url, &html);
   if (has_code < 0)
     return -1;

@@ -162,8 +162,8 @@ int mmdoc_anchors_find_toc_anchors(AnchorLocationArray *toc_anchor_locations,
     AnchorLocation *anchor_location =
         find_anchor_location(anchor_locations, toc_refs->array[i]);
     if (anchor_location == nullptr) {
-      printf("Anchor \"%s\" referenced in toc.md not found.\n",
-             toc_refs->array[i]);
+      fprintf(stderr, "Anchor \"%s\" referenced in toc.md not found.\n",
+              toc_refs->array[i]);
       return -1;
     }
     insert_anchor_location_array(toc_anchor_locations, anchor_location);

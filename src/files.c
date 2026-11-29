@@ -224,8 +224,8 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
     const char *source_path = img_files->array[i];
     FILE *source = fopen(source_path, "rb");
     if (source == nullptr) {
-      printf("Failed to open file %s for reading: %s\n", source_path,
-             strerror(errno));
+      fprintf(stderr, "Failed to open file %s for reading: %s\n", source_path,
+              strerror(errno));
       free(last_dir);
       return -1;
     }
@@ -237,7 +237,8 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
     char *single_path =
         malloc(out_single_len + (size_t)need_slash + rel_len + 1);
     if (multi_path == nullptr || single_path == nullptr) {
-      printf("Failed to allocate memory at %s line %d\n", __FILE__, __LINE__);
+      fprintf(stderr, "Failed to allocate memory at %s line %d\n", __FILE__,
+              __LINE__);
       free(single_path);
       free(multi_path);
       fclose(source);
@@ -252,7 +253,7 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
     char *multi_file_name = strrchr(multi_path, '/');
     char *single_file_name = strrchr(single_path, '/');
     if (multi_file_name == nullptr || single_file_name == nullptr) {
-      printf("Failed to determine image output directories\n");
+      fprintf(stderr, "Failed to determine image output directories\n");
       free(single_path);
       free(multi_path);
       fclose(source);
@@ -269,8 +270,8 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
       *multi_file_name = '/';
       *single_file_name = '/';
       if (mkdir_failed) {
-        printf("Failed to create image output directories: %s\n",
-               strerror(errno));
+        fprintf(stderr, "Failed to create image output directories: %s\n",
+                strerror(errno));
         free(single_path);
         free(multi_path);
         fclose(source);
@@ -288,8 +289,8 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
 
     FILE *multi = fopen(multi_path, "wb");
     if (multi == nullptr) {
-      printf("Failed to open file %s for writing: %s\n", multi_path,
-             strerror(errno));
+      fprintf(stderr, "Failed to open file %s for writing: %s\n", multi_path,
+              strerror(errno));
       free(single_path);
       free(multi_path);
       fclose(source);
@@ -299,8 +300,8 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
 
     FILE *single = fopen(single_path, "wb");
     if (single == nullptr) {
-      printf("Failed to open file %s for writing: %s\n", single_path,
-             strerror(errno));
+      fprintf(stderr, "Failed to open file %s for writing: %s\n", single_path,
+              strerror(errno));
       fclose(multi);
       fclose(source);
       free(single_path);
@@ -319,7 +320,8 @@ int mmdoc_copy_img_files(const Array *img_files, Inputs inputs) {
       }
     }
     if (!io_failed && ferror(source)) {
-      printf("Failed to read file %s: %s\n", source_path, strerror(errno));
+      fprintf(stderr, "Failed to read file %s: %s\n", source_path,
+              strerror(errno));
       io_failed = true;
     }
 

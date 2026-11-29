@@ -31,7 +31,7 @@ int mmdoc_inputs_derive(Inputs *inputs, char *argv[]) {
     return -1;
   }
   if (access(inputs->toc_path, F_OK) != 0) {
-    printf("Expected but did not find: \"%s\"\n", inputs->toc_path);
+    fprintf(stderr, "Expected but did not find: \"%s\"\n", inputs->toc_path);
     mmdoc_inputs_free(inputs);
     return -1;
   }

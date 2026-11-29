@@ -1,0 +1,92 @@
+.TH MMDOC 1 "2026-11-29" "mmdoc" "User Commands"
+.SH NAME
+mmdoc \- minimal markdown documentation generator
+.SH SYNOPSIS
+.B mmdoc
+.I PROJECT-NAME SRC OUT
+.br
+.B mmdoc
+.RB [ \-h | \-\-help ]
+.br
+.B mmdoc
+.RB [ \-v | \-\-version ]
+.SH DESCRIPTION
+.B mmdoc
+generates static documentation from a directory of CommonMark Markdown files
+with zero configuration options and zero external runtime libraries.
+.PP
+.I SRC
+must contain a top-level
+.B toc.md
+file whose internal anchor links select the chapters to publish and determine
+their reading order.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Print usage information to standard output and exit 0.
+.TP
+.BR \-v ", " \-\-version
+Print the mmdoc version to standard output and exit 0.
+.SH OUTPUT LAYOUT
+Running
+.B mmdoc
+writes two output trees under
+.IR OUT :
+.TP
+.I OUT/multi/
+Multi-page HTML documentation with content-hashed shared CSS/JS assets,
+client-side full-text search
+.RI ( search_index.<hash>.js ),
+and agent-friendly Markdown outputs
+.RI ( llms.txt ", " llms-full.txt ", and per-chapter " index.md ).
+.TP
+.I OUT/single/index.html
+Self-contained single-page HTML document with inlined CSS and JavaScript.
+.PP
+Image files (.svg, .png, .jpg, .jpeg, .webp, .gif, .bmp) found under
+.I SRC
+are copied to matching relative paths under both
+.I OUT/multi/
+and
+.IR OUT/single/ .
+.SH MARKDOWN SYNTAX
+.B mmdoc
+is 100% compatible with the CommonMark 0.31.2 specification and adds four
+documentation extensions:
+.TP
+.B Cross-reference anchors
+.BR "# Heading {#id}" " and " "[inline text]{#id}" ,
+referenced with
+.BR "[label](#id)" " or " "[](#id)"
+(empty labels are filled automatically with the target title).
+.TP
+.B GFM tables
+Pipe-delimited tables with optional column alignments.
+.TP
+.B Admonitions
+Fenced
+.B :::
+blocks with a type and optional anchor, e.g.
+.BR "::: {.warning #id}" .
+.TP
+.B Definition lists
+Term lines followed by
+.B ": "
+definition blocks, supporting multi-block continuations.
+.SH EXIT STATUS
+.TP
+.B 0
+Documentation generated successfully (or
+.BR \-h / \-v
+printed).
+.TP
+.B 1
+Invalid arguments, missing
+.BR toc.md ,
+unresolved anchor in
+.BR toc.md ,
+or I/O error. All diagnostics are written to standard error.
+.SH SEE ALSO
+mmdoc documentation:
+.UR https://ryantm.github.io/mmdoc/
+.UE

@@ -1527,12 +1527,79 @@ static int test_markdown_engine_fuzz_spec_regressions(void) {
   f += assert_md_html_eq("html-type4-lower", "<!a", "<p>&lt;!a</p>\n");
   f += assert_md_html_eq("html-type4-upper", "<!DOCTYPE html>",
                          "<!DOCTYPE html>\n");
+  /* Embedded NUL in pooled paragraph must not over-read */
+  {
+    const char nul_md[] = "a\0<b@c.d>\n\n> x\0<y@z.w>\n";
+    MdDoc ndoc;
+    if (md_parse_buffer(&ndoc, nul_md, sizeof(nul_md) - 1, "nul.md", true) !=
+        0) {
+      f++;
+    } else {
+      md_doc_free(&ndoc);
+    }
+  }
   if (f == 0)
     printf("markdown engine fuzz spec regressions test passed\n");
   return f ? 1 : 0;
 }
 
-int main(int argc, char *argv[]) {
+static int test_gfm_table_spec(void) {
+  int f = 0;
+  /* GFM 0.29-gfm Example 198: basic table */
+  f += assert_md_html_eq(
+      "gfm-198-basic", "| foo | bar |\n| --- | --- |\n| baz | bim |\n",
+      "<table>\n<thead>\n<tr>\n<th>foo</th>\n<th>bar</th>\n</tr>\n</thead>\n"
+      "<tbody>\n<tr>\n<td>baz</td>\n<td>bim</td>\n</tr>\n</tbody>\n</table>\n");
+  /* GFM Example 199: alignments */
+  f += assert_md_html_eq(
+      "gfm-199-align", "| abc | defghi |\n:-: | -----------:\nbar | baz\n",
+      "<table>\n<thead>\n<tr>\n<th align=\"center\">abc</th>\n"
+      "<th align=\"right\">defghi</th>\n</tr>\n</thead>\n"
+      "<tbody>\n<tr>\n<td align=\"center\">bar</td>\n"
+      "<td align=\"right\">baz</td>\n</tr>\n</tbody>\n</table>\n");
+  /* GFM Example 200: escaped pipes & code spans */
+  f += assert_md_html_eq(
+      "gfm-200-pipes",
+      "| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |\n",
+      "<table>\n<thead>\n<tr>\n<th>f|oo</th>\n</tr>\n</thead>\n"
+      "<tbody>\n<tr>\n<td>b <code>|</code> az</td>\n</tr>\n"
+      "<tr>\n<td>b <strong>|</strong> im</td>\n</tr>\n</tbody>\n</table>\n");
+  /* GFM Example 201: table ended by blockquote */
+  f += assert_md_html_eq(
+      "gfm-201-end-quote",
+      "| abc | def |\n| --- | --- |\n| bar | baz |\n> bar\n",
+      "<table>\n<thead>\n<tr>\n<th>abc</th>\n<th>def</th>\n</tr>\n</thead>\n"
+      "<tbody>\n<tr>\n<td>bar</td>\n<td>baz</td>\n</tr>\n</tbody>\n</table>\n"
+      "<blockquote>\n<p>bar</p>\n</blockquote>\n");
+  /* GFM Example 202: table ended by blank line */
+  f += assert_md_html_eq(
+      "gfm-202-end-blank",
+      "| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar\n",
+      "<table>\n<thead>\n<tr>\n<th>abc</th>\n<th>def</th>\n</tr>\n</thead>\n"
+      "<tbody>\n<tr>\n<td>bar</td>\n<td>baz</td>\n</tr>\n"
+      "<tr>\n<td>bar</td>\n<td></td>\n</tr>\n</tbody>\n</table>\n<p>bar</p>\n");
+  /* GFM Example 203: header/delimiter column count mismatch is not a table */
+  f +=
+      assert_md_html_eq("gfm-203-mismatch", "| abc | def |\n| --- |\n| bar |\n",
+                        "<p>| abc | def |\n| --- |\n| bar |</p>\n");
+  /* GFM Example 204: body rows with fewer/more cells padded/truncated */
+  f += assert_md_html_eq(
+      "gfm-204-uneven-body",
+      "| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |\n",
+      "<table>\n<thead>\n<tr>\n<th>abc</th>\n<th>def</th>\n</tr>\n</thead>\n"
+      "<tbody>\n<tr>\n<td>bar</td>\n<td></td>\n</tr>\n"
+      "<tr>\n<td>bar</td>\n<td>baz</td>\n</tr>\n</tbody>\n</table>\n");
+  /* GFM Example 205: header-only table (no tbody) */
+  f += assert_md_html_eq(
+      "gfm-205-header-only", "| abc | def |\n| --- | --- |\n",
+      "<table>\n<thead>\n<tr>\n<th>abc</th>\n<th>def</th>\n</tr>\n</thead>\n"
+      "</table>\n");
+  if (f == 0)
+    printf("GFM table spec test passed\n");
+  return f ? 1 : 0;
+}
+
+int main(void) {
   int num_failed = 0;
   int num_tests = 0;
   num_failed += test_render_io_cleanup();
@@ -1612,6 +1679,8 @@ int main(int argc, char *argv[]) {
   num_failed += test_markdown_engine_linear_time_dos();
   num_tests++;
   num_failed += test_markdown_engine_fuzz_spec_regressions();
+  num_tests++;
+  num_failed += test_gfm_table_spec();
   num_tests++;
 
   printf("%d of %d tests passed.", num_tests - num_failed, num_tests);

@@ -41,6 +41,7 @@ function loadSearchAssets() {
       statusElem.textContent = ''
     return true
   }).catch(() => {
+    searchLoadPromise = null
     statusElem.textContent = 'Search is unavailable'
     return false
   })

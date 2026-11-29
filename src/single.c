@@ -77,7 +77,7 @@ static int write_single_footer(FILE *index_file, bool has_code_block) {
 
 static FILE *open_single_index(const char *out) {
   if (mkdir_p(out) != 0) {
-    printf("Error recursively making single directory %s\n", out);
+    fprintf(stderr, "Error recursively making single directory %s\n", out);
     return nullptr;
   }
   char *index_path = mmdoc_file_path(out, "index.html");

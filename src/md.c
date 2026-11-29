@@ -2449,11 +2449,11 @@ static int line_can_lazy_continue(LineView lv, int depth) {
     size_t skip = 1;
     if (skip < tl && t[skip] == ' ')
       skip++;
-    return line_can_lazy_continue((LineView){t + skip, tl - skip, 0},
+    return line_can_lazy_continue((LineView){t + skip, tl - skip, 0, 0},
                                   depth + 1);
   }
   if (parse_list_marker(t, tl, ind, &ord, &ldel, &snum, &mc, &mb)) {
-    return line_can_lazy_continue((LineView){t + mb, tl - mb, 0}, depth + 1);
+    return line_can_lazy_continue((LineView){t + mb, tl - mb, 0, 0}, depth + 1);
   }
   return 1;
 }
@@ -3109,7 +3109,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           } else if (last_was_para && !in_q_fence &&
                      !is_blank_line(lines[j].s, lines[j].len) &&
                      !line_breaks_lazy(lines[j])) {
-            ql = (LineView){lines[j].s, lines[j].len, 1};
+            ql = (LineView){lines[j].s, lines[j].len, 1, lines[j].col_mod4};
           } else {
             break;
           }
@@ -3329,7 +3329,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                     icap *= 2;
                     ilines = realloc(ilines, icap * sizeof(*ilines));
                   }
-                  ilines[in++] = (LineView){nt, ntl, 1};
+                  ilines[in++] = (LineView){nt, ntl, 1, 0};
                   j++;
                 }
               }
@@ -3553,7 +3553,7 @@ static void group_deflists(MdDoc *doc, uint32_t container,
                   scap = scap == 0 ? 16 : scap * 2;
                   sub_lines = realloc(sub_lines, scap * sizeof(*sub_lines));
                 }
-                sub_lines[sn++] = (LineView){kcopy + pos, ll2, 0};
+                sub_lines[sn++] = (LineView){kcopy + pos, ll2, 0, 0};
                 pos = nl2 ? (size_t)(nl2 - kcopy) + 1 : kl;
               }
               parse_blocks(doc, dd, sub_lines, sn, dd_col, file_path,
@@ -3612,9 +3612,11 @@ static void parse_all_inlines(MdDoc *doc, const char *file_path,
     size_t len = doc->nodes[id].text_len;
     char *tmp_copy = nullptr;
     if (doc->nodes[id].flags & MD_F_TEXT_POOL) {
-      tmp_copy = strndup(s, len);
+      tmp_copy = malloc(len + 1);
       if (tmp_copy == nullptr)
         continue;
+      memcpy(tmp_copy, s, len);
+      tmp_copy[len] = '\0';
       s = tmp_copy;
     }
     parse_inlines_range(doc, id, s, s + len, file_path, collect_meta);
@@ -3693,7 +3695,7 @@ int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
       }
       lines = nlv;
     }
-    lines[nlines++] = (LineView){data + pos, ll, 0};
+    lines[nlines++] = (LineView){data + pos, ll, 0, 0};
     pos = nl ? (size_t)(nl - data) + 1 : len;
   }
 

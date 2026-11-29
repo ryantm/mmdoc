@@ -8,29 +8,30 @@
 #include <malloc.h>
 #endif
 
-static void print_usage(void) {
-  printf("mmdoc version %s - minimal markdown documentation\n", MMDOC_VERSION);
-  printf("\n");
-  printf("mmdoc PROJECT-NAME SRC OUT\n");
-  printf("\n");
-  printf("options:\n");
-  printf("-h, --help                show help\n");
-  printf("-v, --version             show version\n");
-  printf("\n");
-  printf("PROJECT-NAME is the name of the project the documentation is "
-         "generated for.\n");
-  printf("\n");
-  printf("SRC a directory containing Markdown files; a file called toc.md at "
-         "the top level\n");
-  printf("is required.\n");
-  printf("\n");
-  printf("OUT a directory where the documentation is written to.\n");
+static void print_usage(FILE *stream) {
+  fprintf(stream, "mmdoc version %s - minimal markdown documentation\n",
+          MMDOC_VERSION);
+  fprintf(stream, "\n");
+  fprintf(stream, "mmdoc PROJECT-NAME SRC OUT\n");
+  fprintf(stream, "\n");
+  fprintf(stream, "options:\n");
+  fprintf(stream, "-h, --help                show help\n");
+  fprintf(stream, "-v, --version             show version\n");
+  fprintf(stream, "\n");
+  fprintf(stream, "PROJECT-NAME is the name of the project the documentation "
+                  "is generated for.\n");
+  fprintf(stream, "\n");
+  fprintf(stream, "SRC a directory containing Markdown files; a file called "
+                  "toc.md at the top level\n");
+  fprintf(stream, "is required.\n");
+  fprintf(stream, "\n");
+  fprintf(stream, "OUT a directory where the documentation is written to.\n");
 }
 
 int main(int argc, char *argv[]) {
   if (argc == 2) {
     if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
-      print_usage();
+      print_usage(stdout);
       return 0;
     }
     if (strcmp(argv[1], "-v") == 0 || strcmp(argv[1], "--version") == 0) {
@@ -39,7 +40,7 @@ int main(int argc, char *argv[]) {
     }
   }
   if (argc != 4) {
-    print_usage();
+    print_usage(stderr);
     return 1;
   }
 

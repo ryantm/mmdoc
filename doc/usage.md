@@ -60,22 +60,30 @@ In order to be useful for Documentation, it uses several CommonMark extensions a
   this is your last warning
   :::
 
-* DD Lists
+* Definition lists
   ```text
   term 1
 
-  : defintion 1
+  : definition 1
 
   term 2
 
-  : defintion 2
+  : definition 2
   ```
+
+## Output & CLI contract
+
+* The first anchor referenced in `toc.md` becomes the root page (`OUT/multi/index.html` and `OUT/multi/index.md`). Every other chapter is written to `OUT/multi/<relative-path-without-extensions>/index.html` and `index.md`.
+* `OUT/single/index.html` contains the entire manual in one self-contained HTML file (with CSS and JavaScript inlined).
+* Output is deterministic across runs.
+* Normal builds write nothing to standard output; all warnings and errors are written to standard error, and errors exit with status `1`.
 
 ## Generated interface
 
-The table of contents, search, and theme controls are available from the top
-navigation bar. Press `/` or <kbd>Control</kbd>/<kbd>Command</kbd>+<kbd>K</kbd>
-to open search, then use the up and down arrow keys to cycle through results.
-Outside interactive controls, the left and right arrow keys move between pages.
-A skip link appears when focused so keyboard users can move directly to the
-main content.
+The table of contents, search, theme, and chapter navigation controls are
+available from the top navigation bar. Press `/` or
+<kbd>Control</kbd>/<kbd>Command</kbd>+<kbd>K</kbd> to open search, then use
+the up and down arrow keys to cycle through results. Outside interactive
+controls, the left and right arrow keys (`ArrowLeft` / `ArrowRight`) move
+between chapters. A skip link appears when focused so keyboard users can move
+directly to the main content.
