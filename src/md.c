@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "md.h"
+#include "md_tables.h"
 #include <ctype.h>
 #include <stdckdint.h>
 #include <stdio.h>
@@ -191,6 +192,152 @@ static int record_anchor(MdDoc *doc, const char *hash_anchor, size_t len,
   return 0;
 }
 
+/* ---- UTF-8, Unicode classification & full case folding ---- */
+
+static size_t encode_utf8(uint32_t cp, char out[4]) {
+  if (cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+    cp = 0xFFFD;
+  if (cp < 0x80) {
+    out[0] = (char)cp;
+    return 1;
+  }
+  if (cp < 0x800) {
+    out[0] = (char)(0xC0 | (cp >> 6));
+    out[1] = (char)(0x80 | (cp & 0x3F));
+    return 2;
+  }
+  if (cp < 0x10000) {
+    out[0] = (char)(0xE0 | (cp >> 12));
+    out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+    out[2] = (char)(0x80 | (cp & 0x3F));
+    return 3;
+  }
+  out[0] = (char)(0xF0 | (cp >> 18));
+  out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+  out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+  out[3] = (char)(0x80 | (cp & 0x3F));
+  return 4;
+}
+
+static uint32_t decode_utf8_next(const char *p, const char *end,
+                                 size_t *step_out) {
+  if (p >= end) {
+    if (step_out)
+      *step_out = 0;
+    return ' ';
+  }
+  unsigned char b0 = (unsigned char)p[0];
+  if (b0 < 0x80) {
+    if (step_out)
+      *step_out = 1;
+    return b0;
+  }
+  if ((b0 & 0xE0) == 0xC0 && p + 1 < end &&
+      ((unsigned char)p[1] & 0xC0) == 0x80) {
+    if (step_out)
+      *step_out = 2;
+    return ((uint32_t)(b0 & 0x1F) << 6) | ((uint32_t)p[1] & 0x3F);
+  }
+  if ((b0 & 0xF0) == 0xE0 && p + 2 < end &&
+      ((unsigned char)p[1] & 0xC0) == 0x80 &&
+      ((unsigned char)p[2] & 0xC0) == 0x80) {
+    if (step_out)
+      *step_out = 3;
+    return ((uint32_t)(b0 & 0x0F) << 12) | (((uint32_t)p[1] & 0x3F) << 6) |
+           ((uint32_t)p[2] & 0x3F);
+  }
+  if ((b0 & 0xF8) == 0xF0 && p + 3 < end &&
+      ((unsigned char)p[1] & 0xC0) == 0x80 &&
+      ((unsigned char)p[2] & 0xC0) == 0x80 &&
+      ((unsigned char)p[3] & 0xC0) == 0x80) {
+    if (step_out)
+      *step_out = 4;
+    return ((uint32_t)(b0 & 0x07) << 18) | (((uint32_t)p[1] & 0x3F) << 12) |
+           (((uint32_t)p[2] & 0x3F) << 6) | ((uint32_t)p[3] & 0x3F);
+  }
+  if (step_out)
+    *step_out = 1;
+  return 0xFFFD;
+}
+
+static uint32_t decode_utf8_prev(const char *start, const char *p) {
+  if (p <= start)
+    return ' ';
+  const char *q = p - 1;
+  if ((unsigned char)*q < 0x80)
+    return (unsigned char)*q;
+  size_t back = 0;
+  while (q > start && ((unsigned char)*q & 0xC0) == 0x80 && back < 3) {
+    q--;
+    back++;
+  }
+  size_t step = 0;
+  uint32_t cp = decode_utf8_next(q, p, &step);
+  return (q + step == p) ? cp : 0xFFFD;
+}
+
+static bool is_unicode_ws(uint32_t cp) {
+  if (cp < 0x80)
+    return is_ws((unsigned char)cp);
+  return cp == 0x00A0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) ||
+         cp == 0x202F || cp == 0x205F || cp == 0x3000;
+}
+
+static bool is_unicode_punct(uint32_t cp) {
+  if (cp < 0x80)
+    return is_ascii_punct((unsigned char)cp);
+  size_t lo = 0;
+  size_t hi = sizeof(unicode_ps_ranges) / sizeof(unicode_ps_ranges[0]);
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    if (cp < unicode_ps_ranges[mid].lo)
+      hi = mid;
+    else if (cp > unicode_ps_ranges[mid].hi)
+      lo = mid + 1;
+    else
+      return true;
+  }
+  return false;
+}
+
+static size_t casefold_cp_utf8(uint32_t cp, char out[12]) {
+  if (cp < 0x80) {
+    if (cp >= 'A' && cp <= 'Z')
+      cp = cp - 'A' + 'a';
+    out[0] = (char)cp;
+    return 1;
+  }
+  size_t lo = 0;
+  size_t hi = sizeof(unicode_cf_ranges) / sizeof(unicode_cf_ranges[0]);
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    if (cp < unicode_cf_ranges[mid].lo)
+      hi = mid;
+    else if (cp > unicode_cf_ranges[mid].hi)
+      lo = mid + 1;
+    else {
+      if ((cp - unicode_cf_ranges[mid].lo) % unicode_cf_ranges[mid].step == 0)
+        cp = (uint32_t)((int32_t)cp + unicode_cf_ranges[mid].delta);
+      return encode_utf8(cp, out);
+    }
+  }
+  lo = 0;
+  hi = sizeof(unicode_cf_multi) / sizeof(unicode_cf_multi[0]);
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    if (cp < unicode_cf_multi[mid].cp)
+      hi = mid;
+    else if (cp > unicode_cf_multi[mid].cp)
+      lo = mid + 1;
+    else {
+      size_t ulen = strlen(unicode_cf_multi[mid].utf8);
+      memcpy(out, unicode_cf_multi[mid].utf8, ulen);
+      return ulen;
+    }
+  }
+  return encode_utf8(cp, out);
+}
+
 /* ---- Link reference definition table ---- */
 
 static constexpr uint64_t FNV1A_OFFSET = UINT64_C(1469598103934665603);
@@ -205,7 +352,7 @@ static uint64_t fnv1a_norm(const char *s, size_t len) {
   while (end > i && is_ws((unsigned char)s[end - 1]))
     end--;
   bool in_ws = false;
-  for (; i < end; i++) {
+  while (i < end) {
     unsigned char c = (unsigned char)s[i];
     if (is_ws(c)) {
       if (!in_ws) {
@@ -213,12 +360,25 @@ static uint64_t fnv1a_norm(const char *s, size_t len) {
         h *= FNV1A_PRIME;
         in_ws = true;
       }
-    } else {
+      i++;
+    } else if (c < 0x80) {
       if (c >= 'A' && c <= 'Z')
         c = (unsigned char)(c - 'A' + 'a');
       h ^= c;
       h *= FNV1A_PRIME;
       in_ws = false;
+      i++;
+    } else {
+      size_t step = 0;
+      uint32_t cp = decode_utf8_next(s + i, s + end, &step);
+      char fbuf[12];
+      size_t flen = casefold_cp_utf8(cp, fbuf);
+      for (size_t k = 0; k < flen; k++) {
+        h ^= (unsigned char)fbuf[k];
+        h *= FNV1A_PRIME;
+      }
+      in_ws = false;
+      i += step;
     }
   }
   return h;
@@ -236,24 +396,43 @@ static uint32_t normalize_label_to_pool(MdDoc *doc, const char *s, size_t len,
     *out_len = 0;
     return 0;
   }
-  uint32_t off = pool_alloc(doc, end - i);
+  bool has_non_ascii = false;
+  for (size_t k = i; k < end; k++) {
+    if ((unsigned char)s[k] >= 0x80) {
+      has_non_ascii = true;
+      break;
+    }
+  }
+  size_t alloc_len = has_non_ascii ? (end - i) * 3 : (end - i);
+  uint32_t off = pool_alloc(doc, alloc_len);
   if (off == UINT32_MAX)
     return UINT32_MAX;
   char *dst = doc->pool + off;
   size_t w = 0;
   bool in_ws = false;
-  for (; i < end; i++) {
+  while (i < end) {
     unsigned char c = (unsigned char)s[i];
     if (is_ws(c)) {
       if (!in_ws) {
         dst[w++] = ' ';
         in_ws = true;
       }
-    } else {
+      i++;
+    } else if (c < 0x80) {
       if (c >= 'A' && c <= 'Z')
         c = (unsigned char)(c - 'A' + 'a');
       dst[w++] = (char)c;
       in_ws = false;
+      i++;
+    } else {
+      size_t step = 0;
+      uint32_t cp = decode_utf8_next(s + i, s + end, &step);
+      char fbuf[12];
+      size_t flen = casefold_cp_utf8(cp, fbuf);
+      memcpy(dst + w, fbuf, flen);
+      w += flen;
+      in_ws = false;
+      i += step;
     }
   }
   dst[w] = '\0';
@@ -271,7 +450,7 @@ static bool ref_label_eq_norm(const char *norm, size_t nlen, const char *raw,
     end--;
   size_t ni = 0;
   bool in_ws = false;
-  for (; i < end; i++) {
+  while (i < end) {
     unsigned char c = (unsigned char)raw[i];
     if (is_ws(c)) {
       if (!in_ws) {
@@ -279,12 +458,24 @@ static bool ref_label_eq_norm(const char *norm, size_t nlen, const char *raw,
           return false;
         in_ws = true;
       }
-    } else {
+      i++;
+    } else if (c < 0x80) {
       if (c >= 'A' && c <= 'Z')
         c = (unsigned char)(c - 'A' + 'a');
       if (ni >= nlen || (unsigned char)norm[ni++] != c)
         return false;
       in_ws = false;
+      i++;
+    } else {
+      size_t step = 0;
+      uint32_t cp = decode_utf8_next(raw + i, raw + end, &step);
+      char fbuf[12];
+      size_t flen = casefold_cp_utf8(cp, fbuf);
+      if (ni + flen > nlen || memcmp(norm + ni, fbuf, flen) != 0)
+        return false;
+      ni += flen;
+      in_ws = false;
+      i += step;
     }
   }
   return ni == nlen;
@@ -365,121 +556,7 @@ static const MdRefDef *ref_table_find(const MdDoc *doc, const char *label,
   return nullptr;
 }
 
-/* ---- UTF-8 & HTML5 named/numeric entity decoding ---- */
-
-static size_t encode_utf8(uint32_t cp, char out[4]) {
-  if (cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
-    cp = 0xFFFD;
-  if (cp < 0x80) {
-    out[0] = (char)cp;
-    return 1;
-  }
-  if (cp < 0x800) {
-    out[0] = (char)(0xC0 | (cp >> 6));
-    out[1] = (char)(0x80 | (cp & 0x3F));
-    return 2;
-  }
-  if (cp < 0x10000) {
-    out[0] = (char)(0xE0 | (cp >> 12));
-    out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-    out[2] = (char)(0x80 | (cp & 0x3F));
-    return 3;
-  }
-  out[0] = (char)(0xF0 | (cp >> 18));
-  out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-  out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
-  out[3] = (char)(0x80 | (cp & 0x3F));
-  return 4;
-}
-
-typedef struct {
-  const char *name;
-  const char *utf8;
-} NamedEntity;
-
-/* Sorted alphabetically by name for O(log N) binary search. */
-static const NamedEntity named_entities[] = {
-    {"AMP", "&"},
-    {"AElig", "\xC3\x86"},
-    {"COPY", "\xC2\xA9"},
-    {"GT", ">"},
-    {"LT", "<"},
-    {"QUOT", "\""},
-    {"REG", "\xC2\xAE"},
-    {"aelig", "\xC3\xA6"},
-    {"amp", "&"},
-    {"apos", "'"},
-    {"bdquo", "\xE2\x80\x9E"},
-    {"bull", "\xE2\x80\xA2"},
-    {"cent", "\xC2\xA2"},
-    {"check", "\xE2\x9C\x93"},
-    {"commat", "@"},
-    {"copy", "\xC2\xA9"},
-    {"cross", "\xE2\x9C\x97"},
-    {"curren", "\xC2\xA4"},
-    {"dagger", "\xE2\x80\xA0"},
-    {"darr", "\xE2\x86\x93"},
-    {"deg", "\xC2\xB0"},
-    {"divide", "\xC3\xB7"},
-    {"emsp", "\xE2\x80\x83"},
-    {"ensp", "\xE2\x80\x82"},
-    {"euro", "\xE2\x82\xAC"},
-    {"excl", "!"},
-    {"frac12", "\xC2\xBD"},
-    {"frac14", "\xC2\xBC"},
-    {"frac34", "\xC2\xBE"},
-    {"ge", "\xE2\x89\xA5"},
-    {"gt", ">"},
-    {"harr", "\xE2\x86\x94"},
-    {"hellip", "\xE2\x80\xA6"},
-    {"iexcl", "\xC2\xA1"},
-    {"infin", "\xE2\x88\x9E"},
-    {"iquest", "\xC2\xBF"},
-    {"laquo", "\xC2\xAB"},
-    {"larr", "\xE2\x86\x90"},
-    {"ldquo", "\xE2\x80\x9C"},
-    {"le", "\xE2\x89\xA4"},
-    {"lowbar", "_"},
-    {"lsaquo", "\xE2\x80\xB9"},
-    {"lsquo", "\xE2\x80\x98"},
-    {"lt", "<"},
-    {"mdash", "\xE2\x80\x94"},
-    {"micro", "\xC2\xB5"},
-    {"middot", "\xC2\xB7"},
-    {"minus", "\xE2\x88\x92"},
-    {"nbsp", "\xC2\xA0"},
-    {"ndash", "\xE2\x80\x93"},
-    {"ne", "\xE2\x89\xA0"},
-    {"not", "\xC2\xAC"},
-    {"num", "#"},
-    {"para", "\xC2\xB6"},
-    {"permil", "\xE2\x80\xB0"},
-    {"plusmn", "\xC2\xB1"},
-    {"pound", "\xC2\xA3"},
-    {"prime", "\xE2\x80\xB2"},
-    {"quot", "\""},
-    {"raquo", "\xC2\xBB"},
-    {"rarr", "\xE2\x86\x92"},
-    {"rdquo", "\xE2\x80\x9D"},
-    {"reg", "\xC2\xAE"},
-    {"rsaquo", "\xE2\x80\xBA"},
-    {"rsquo", "\xE2\x80\x99"},
-    {"sbquo", "\xE2\x80\x9A"},
-    {"sect", "\xC2\xA7"},
-    {"shy", "\xC2\xAD"},
-    {"sup1", "\xC2\xB9"},
-    {"sup2", "\xC2\xB2"},
-    {"sup3", "\xC2\xB3"},
-    {"szlig", "\xC3\x9F"},
-    {"thinsp", "\xE2\x80\x89"},
-    {"times", "\xC3\x97"},
-    {"trade", "\xE2\x84\xA2"},
-    {"uarr", "\xE2\x86\x91"},
-    {"verbar", "|"},
-    {"yen", "\xC2\xA5"},
-    {"zwj", "\xE2\x80\x8D"},
-    {"zwnj", "\xE2\x80\x8C"},
-};
+/* ---- HTML5 named/numeric entity decoding ---- */
 
 static size_t decode_entity(const char *s, size_t len, char out[8],
                             size_t *out_len) {
@@ -742,6 +819,12 @@ static size_t match_inline_html(const char *s, size_t len) {
       return (size_t)(cl + 3 - s);
     return 0;
   }
+  if (s[1] == '!' && isalpha((unsigned char)s[2])) {
+    const char *gt = memchr(s + 3, '>', len - 3);
+    if (gt != nullptr)
+      return (size_t)(gt + 1 - s);
+    return 0;
+  }
   if (s[1] == '/') {
     size_t i = 2;
     if (i >= len || !isalpha((unsigned char)s[i]))
@@ -831,11 +914,31 @@ static size_t match_autolink(const char *s, size_t len, int *is_email) {
   }
   const char *at = memchr(s + 1, '@', inner);
   if (at != nullptr && at > s + 1 && at < gt - 1) {
-    const char *dot = memchr(at + 1, '.', (size_t)(gt - (at + 1)));
-    if (dot != nullptr && dot > at + 1 && dot < gt - 1) {
-      *is_email = 1;
-      return inner + 2;
+    for (const char *q = s + 1; q < at; q++) {
+      unsigned char ch = (unsigned char)*q;
+      if (!isalnum(ch) && strchr(".!#$%&'*+/=?^_`{|}~-", ch) == nullptr)
+        return 0;
     }
+    const char *d = at + 1;
+    while (d < gt) {
+      const char *ls = d;
+      while (d < gt && *d != '.') {
+        unsigned char ch = (unsigned char)*d;
+        if (!isalnum(ch) && ch != '-')
+          return 0;
+        d++;
+      }
+      size_t llen = (size_t)(d - ls);
+      if (llen == 0 || llen > 63 || ls[0] == '-' || d[-1] == '-')
+        return 0;
+      if (d < gt) {
+        d++; /* skip '.' */
+        if (d == gt)
+          return 0;
+      }
+    }
+    *is_email = 1;
+    return inner + 2;
   }
   return 0;
 }
@@ -1288,17 +1391,17 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
       while (p < end && *p == c)
         p++;
       size_t cnt = (size_t)(p - dstart);
-      unsigned char before = (dstart > start) ? (unsigned char)dstart[-1] : ' ';
-      unsigned char after = (p < end) ? (unsigned char)*p : ' ';
-      int b_ws = is_ws(before);
-      int a_ws = is_ws(after);
-      int b_punct = is_ascii_punct(before);
-      int a_punct = is_ascii_punct(after);
-      int left_flank = !a_ws && (!a_punct || b_ws || b_punct);
-      int right_flank = !b_ws && (!b_punct || a_ws || a_punct);
-      int can_open =
+      uint32_t before = decode_utf8_prev(start, dstart);
+      uint32_t after = decode_utf8_next(p, end, nullptr);
+      bool b_ws = is_unicode_ws(before);
+      bool a_ws = is_unicode_ws(after);
+      bool b_punct = is_unicode_punct(before);
+      bool a_punct = is_unicode_punct(after);
+      bool left_flank = !a_ws && (!a_punct || b_ws || b_punct);
+      bool right_flank = !b_ws && (!b_punct || a_ws || a_punct);
+      bool can_open =
           (c == '*') ? left_flank : (left_flank && (!right_flank || b_punct));
-      int can_close =
+      bool can_close =
           (c == '*') ? right_flank : (right_flank && (!left_flank || a_punct));
       uint32_t tid = node_new(doc, MD_TEXT);
       if (tid != 0) {
@@ -1605,8 +1708,9 @@ static int is_blank_line(const char *s, size_t len) {
   return 1;
 }
 
-static size_t count_indent(const char *s, size_t len, size_t *bytes_out) {
-  size_t col = 0, i = 0;
+static size_t count_indent_at(const char *s, size_t len, size_t col0,
+                              size_t *bytes_out) {
+  size_t col = col0, i = 0;
   while (i < len) {
     if (s[i] == ' ') {
       col++;
@@ -1620,7 +1724,11 @@ static size_t count_indent(const char *s, size_t len, size_t *bytes_out) {
   }
   if (bytes_out)
     *bytes_out = i;
-  return col;
+  return col - col0;
+}
+
+static size_t count_indent(const char *s, size_t len, size_t *bytes_out) {
+  return count_indent_at(s, len, 0, bytes_out);
 }
 
 static int is_thematic_break(const char *s, size_t len) {
@@ -2105,15 +2213,21 @@ static size_t try_consume_ref_defs(MdDoc *doc, const char *s, size_t len) {
       break;
     i++;
     size_t ls = i;
+    bool has_non_ws = false;
     while (i < len && s[i] != ']') {
-      if (s[i] == '\\' && i + 1 < len)
+      if (s[i] == '\\' && i + 1 < len) {
+        has_non_ws = true;
         i += 2;
-      else if (s[i] == '[')
+      } else if (s[i] == '[') {
         goto done;
-      else
+      } else {
+        if (!is_ws((unsigned char)s[i]))
+          has_non_ws = true;
         i++;
+      }
     }
-    if (i >= len || s[i] != ']' || i == ls || i + 1 >= len || s[i + 1] != ':')
+    if (i >= len || s[i] != ']' || !has_non_ws || i - ls > 999 ||
+        i + 1 >= len || s[i + 1] != ':')
       break;
     size_t ll = i - ls;
     i += 2;
@@ -2127,62 +2241,118 @@ static size_t try_consume_ref_defs(MdDoc *doc, const char *s, size_t len) {
     if (i >= len)
       break;
     size_t us = i, ue = i;
+    bool angle_dest = false;
     if (s[i] == '<') {
+      angle_dest = true;
       i++;
       us = i;
-      while (i < len && s[i] != '>' && s[i] != '\n')
-        i++;
+      while (i < len && s[i] != '>' && s[i] != '\n' && s[i] != '<') {
+        if (s[i] == '\\' && i + 1 < len && s[i + 1] != '\n')
+          i += 2;
+        else
+          i++;
+      }
       if (i >= len || s[i] != '>')
         break;
       ue = i;
       i++;
     } else {
       us = i;
-      while (i < len && !is_ws((unsigned char)s[i]))
-        i++;
+      int parens = 0;
+      while (i < len && !is_ws((unsigned char)s[i]) &&
+             (unsigned char)s[i] >= 0x20 && (unsigned char)s[i] != 0x7F) {
+        if (s[i] == '\\' && i + 1 < len &&
+            is_ascii_punct((unsigned char)s[i + 1])) {
+          i += 2;
+        } else if (s[i] == '(') {
+          parens++;
+          if (parens > 32)
+            goto done;
+          i++;
+        } else if (s[i] == ')') {
+          if (parens == 0)
+            break;
+          parens--;
+          i++;
+        } else {
+          i++;
+        }
+      }
+      if (parens != 0)
+        break;
       ue = i;
     }
-    if (ue == us)
+    if (!angle_dest && ue == us)
       break;
+
     size_t after_url = i;
-    while (i < len && (s[i] == ' ' || s[i] == '\t'))
+    while (i < len && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r'))
       i++;
+    bool had_ws = i > after_url;
+    size_t url_line_end = i;
+    bool url_ends_line = (i == len || s[i] == '\n');
+    if (i < len && s[i] == '\n') {
+      url_line_end = i + 1;
+      had_ws = true;
+      i++;
+      while (i < len && (s[i] == ' ' || s[i] == '\t'))
+        i++;
+    }
+
     size_t ts = 0, te = 0;
-    size_t line_end = after_url;
-    if (i < len && (s[i] == '"' || s[i] == '\'' || s[i] == '(')) {
+    bool has_title = false;
+    size_t line_end = 0;
+    if (had_ws && i < len && (s[i] == '"' || s[i] == '\'' || s[i] == '(')) {
       char q = s[i];
       char cq = (q == '(') ? ')' : q;
       size_t j = i + 1;
       size_t cand_ts = j;
-      while (j < len && s[j] != cq && s[j] != '\n') {
-        if (s[j] == '\\' && j + 1 < len)
+      bool title_ok = true;
+      while (j < len && s[j] != cq) {
+        if (s[j] == '\\' && j + 1 < len) {
           j += 2;
-        else
+        } else if (q == '(' && s[j] == '(') {
+          title_ok = false;
+          break;
+        } else if (s[j] == '\n') {
+          /* Blank line inside title is forbidden. */
+          size_t nl_next = j + 1;
+          while (nl_next < len && (s[nl_next] == ' ' || s[nl_next] == '\t' ||
+                                   s[nl_next] == '\r'))
+            nl_next++;
+          if (nl_next < len && s[nl_next] == '\n') {
+            title_ok = false;
+            break;
+          }
           j++;
+        } else {
+          j++;
+        }
       }
-      if (j < len && s[j] == cq) {
+      if (title_ok && j < len && s[j] == cq) {
         size_t k = j + 1;
         while (k < len && (s[k] == ' ' || s[k] == '\t' || s[k] == '\r'))
           k++;
         if (k == len || s[k] == '\n') {
           ts = cand_ts;
           te = j;
+          has_title = true;
           line_end = (k < len && s[k] == '\n') ? k + 1 : k;
         }
       }
     }
-    if (line_end == after_url) {
-      size_t k = after_url;
-      while (k < len && (s[k] == ' ' || s[k] == '\t' || s[k] == '\r'))
-        k++;
-      if (k != len && s[k] != '\n')
+
+    if (!has_title) {
+      if (!url_ends_line)
         break;
-      line_end = (k < len && s[k] == '\n') ? k + 1 : k;
+      line_end = url_line_end;
     }
+
     uint32_t uoff = 0, ulen = 0, toff = 0, tlen = 0;
     bool uip = false, tip = false;
-    uoff = unescape_slice(doc, s + us, ue - us, &ulen, &uip);
-    if (te > ts)
+    if (ue > us)
+      uoff = unescape_slice(doc, s + us, ue - us, &ulen, &uip);
+    if (has_title && te > ts)
       toff = unescape_slice(doc, s + ts, te - ts, &tlen, &tip);
     ref_table_insert(doc, s + ls, ll, uoff, ulen, uip, toff, tlen, tip);
     pos = line_end;
@@ -2223,7 +2393,12 @@ typedef struct {
   const char *s;
   size_t len;
   uint8_t lazy;
+  uint8_t col_mod4;
 } LineView;
+
+static size_t count_indent_lv(LineView lv, size_t *bytes_out) {
+  return count_indent_at(lv.s, lv.len, lv.col_mod4, bytes_out);
+}
 
 static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                          size_t nlines, uint8_t base_col, const char *file_path,
@@ -2285,15 +2460,18 @@ static int line_can_lazy_continue(LineView lv, int depth) {
 
 static LineView strip_columns_alloc(LineView lv, size_t cols, char ***allocs,
                                     size_t *an, size_t *acap) {
-  size_t i = 0, c = 0;
-  while (i < lv.len && c < cols) {
+  size_t i = 0;
+  size_t c = lv.col_mod4;
+  size_t target = lv.col_mod4 + cols;
+  uint8_t out_mod4 = (uint8_t)(target & 3);
+  while (i < lv.len && c < target) {
     if (lv.s[i] == ' ') {
       c++;
       i++;
     } else if (lv.s[i] == '\t') {
       size_t adv = 4 - (c % 4);
-      if (c + adv > cols) {
-        size_t rem_sp = c + adv - cols;
+      if (c + adv > target) {
+        size_t rem_sp = c + adv - target;
         size_t rest_len = lv.len - (i + 1);
         char *eb = malloc(rem_sp + rest_len + 1);
         if (eb != nullptr) {
@@ -2306,7 +2484,7 @@ static LineView strip_columns_alloc(LineView lv, size_t cols, char ***allocs,
             *allocs = realloc(*allocs, *acap * sizeof(**allocs));
           }
           (*allocs)[(*an)++] = eb;
-          return (LineView){eb, rem_sp + rest_len, 0};
+          return (LineView){eb, rem_sp + rest_len, 0, out_mod4};
         }
         break;
       }
@@ -2316,18 +2494,46 @@ static LineView strip_columns_alloc(LineView lv, size_t cols, char ***allocs,
       break;
     }
   }
-  return (LineView){lv.s + i, lv.len - i, 0};
+  return (LineView){lv.s + i, lv.len - i, 0, (uint8_t)(c & 3)};
 }
 
-static LineView strip_columns(LineView lv, size_t cols) {
-  size_t i = 0, c = 0;
-  while (i < lv.len && c < cols) {
+static void sbuf_append_strip_cols(ScratchBuf *b, LineView lv, size_t cols) {
+  size_t i = 0;
+  size_t c = lv.col_mod4;
+  size_t target = lv.col_mod4 + cols;
+  while (i < lv.len && c < target) {
     if (lv.s[i] == ' ') {
       c++;
       i++;
     } else if (lv.s[i] == '\t') {
       size_t adv = 4 - (c % 4);
-      if (c + adv > cols)
+      if (c + adv > target) {
+        size_t rem_sp = c + adv - target;
+        for (size_t s = 0; s < rem_sp; s++)
+          sbuf_append_char(b, ' ');
+        i++;
+        break;
+      }
+      c += adv;
+      i++;
+    } else {
+      break;
+    }
+  }
+  sbuf_append(b, lv.s + i, lv.len - i);
+}
+
+static LineView strip_columns(LineView lv, size_t cols) {
+  size_t i = 0;
+  size_t c = lv.col_mod4;
+  size_t target = lv.col_mod4 + cols;
+  while (i < lv.len && c < target) {
+    if (lv.s[i] == ' ') {
+      c++;
+      i++;
+    } else if (lv.s[i] == '\t') {
+      size_t adv = 4 - (c % 4);
+      if (c + adv > target)
         break;
       c += adv;
       i++;
@@ -2335,7 +2541,7 @@ static LineView strip_columns(LineView lv, size_t cols) {
       break;
     }
   }
-  return (LineView){lv.s + i, lv.len - i, 0};
+  return (LineView){lv.s + i, lv.len - i, 0, (uint8_t)(c & 3)};
 }
 
 static uint32_t finalize_paragraph(MdDoc *doc, uint32_t parent,
@@ -2416,7 +2622,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
     }
 
     size_t ind_bytes = 0;
-    size_t indent = count_indent(lv.s, lv.len, &ind_bytes);
+    size_t indent = count_indent_lv(lv, &ind_bytes);
     const char *trimmed = lv.s + ind_bytes;
     size_t tlen = lv.len - ind_bytes;
     uint8_t cur_col = (uint8_t)(base_col + (indent < 200 ? indent : 200));
@@ -2428,24 +2634,25 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
       ScratchBuf cbuf = {};
       size_t j = i;
       size_t last_nonblank = i;
+      size_t last_nonblank_len = 0;
       while (j < nlines) {
         if (is_blank_line(lines[j].s, lines[j].len)) {
+          sbuf_append_strip_cols(&cbuf, lines[j], 4);
           sbuf_append_char(&cbuf, '\n');
           j++;
           continue;
         }
         size_t jb = 0;
-        size_t jind = count_indent(lines[j].s, lines[j].len, &jb);
+        size_t jind = count_indent_lv(lines[j], &jb);
         if (jind < 4)
           break;
-        LineView sub = strip_columns(lines[j], 4);
-        sbuf_append(&cbuf, sub.s, sub.len);
+        sbuf_append_strip_cols(&cbuf, lines[j], 4);
         sbuf_append_char(&cbuf, '\n');
         last_nonblank = j + 1;
+        last_nonblank_len = cbuf.len;
         j++;
       }
-      while (cbuf.len > 1 && cbuf.data[cbuf.len - 2] == '\n')
-        cbuf.len--;
+      cbuf.len = last_nonblank_len;
       uint32_t cid = node_new(doc, MD_CODE_BLOCK);
       if (cid != 0) {
         doc->nodes[cid].col = cur_col;
@@ -2594,8 +2801,8 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
       }
     }
 
-    /* 4. Block-interrupting constructs (when indent < 4) */
-    if (indent < 4) {
+    /* 4. Block-interrupting constructs (when indent < 4 and not lazy) */
+    if (!lv.lazy && indent < 4) {
       /* 4a. ATX Heading */
       int hlevel = 0;
       const char *hs = nullptr;
@@ -2839,19 +3046,22 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
         size_t q_flen = 0;
         while (j < nlines) {
           size_t jb = 0;
-          size_t jind = count_indent(lines[j].s, lines[j].len, &jb);
+          size_t jind = count_indent_lv(lines[j], &jb);
           LineView ql;
           if (jind < 4 && jb < lines[j].len && lines[j].s[jb] == '>') {
             size_t skip = jb + 1;
+            size_t after_gt_col = lines[j].col_mod4 + jind + 1;
             if (skip < lines[j].len && lines[j].s[skip] == ' ') {
               skip++;
-              ql = (LineView){lines[j].s + skip, lines[j].len - skip, 0};
+              ql = (LineView){lines[j].s + skip, lines[j].len - skip, 0,
+                              (uint8_t)((after_gt_col + 1) & 3)};
             } else if (skip < lines[j].len && lines[j].s[skip] == '\t') {
-              size_t tab_w = 4 - ((jind + 1) % 4);
+              size_t tab_w = 4 - (after_gt_col % 4);
               size_t rem_sp = tab_w > 0 ? tab_w - 1 : 0;
               size_t rest_len = lines[j].len - (skip + 1);
+              uint8_t qmod = (uint8_t)((after_gt_col + 1) & 3);
               if (rem_sp == 0) {
-                ql = (LineView){lines[j].s + skip + 1, rest_len, 0};
+                ql = (LineView){lines[j].s + skip + 1, rest_len, 0, qmod};
               } else {
                 char *eb = malloc(rem_sp + rest_len + 1);
                 if (eb != nullptr) {
@@ -2864,13 +3074,14 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                     qallocs = realloc(qallocs, qacap * sizeof(*qallocs));
                   }
                   qallocs[qan++] = eb;
-                  ql = (LineView){eb, rem_sp + rest_len, 0};
+                  ql = (LineView){eb, rem_sp + rest_len, 0, qmod};
                 } else {
-                  ql = (LineView){lines[j].s + skip + 1, rest_len, 0};
+                  ql = (LineView){lines[j].s + skip + 1, rest_len, 0, qmod};
                 }
               }
             } else {
-              ql = (LineView){lines[j].s + skip, lines[j].len - skip, 0};
+              ql = (LineView){lines[j].s + skip, lines[j].len - skip, 0,
+                              (uint8_t)(after_gt_col & 3)};
             }
             if (is_blank_line(ql.s, ql.len)) {
               last_was_para = 0;
@@ -3007,13 +3218,16 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                   break;
                 }
                 size_t kb = 0;
-                size_t kind = count_indent(lines[k].s, lines[k].len, &kb);
+                size_t kind = count_indent_lv(lines[k], &kb);
                 int kord = 0, ksnum = 1;
                 char kdel = 0;
                 size_t kmc = 0, kmb = 0;
                 if (kind < list_indent + 4 &&
-                    parse_list_marker(lines[k].s + kb, lines[k].len - kb, kind,
-                                      &kord, &kdel, &ksnum, &kmc, &kmb) &&
+                    !(kind < 4 &&
+                      is_thematic_break(lines[k].s + kb, lines[k].len - kb)) &&
+                    parse_list_marker(lines[k].s + kb, lines[k].len - kb,
+                                      lines[k].col_mod4 + kind, &kord, &kdel,
+                                      &ksnum, &kmc, &kmb) &&
                     kord == ordered && kdel == ldelim) {
                   saw_blank_between = 1;
                   j = k;
@@ -3022,13 +3236,16 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                 }
               }
               size_t jb = 0;
-              size_t jind = count_indent(lines[j].s, lines[j].len, &jb);
+              size_t jind = count_indent_lv(lines[j], &jb);
               int jord = 0, jsnum = 1;
               char jdel = 0;
               size_t jmc = 0, jmb = 0;
               if (jind >= list_indent + 4 ||
-                  !parse_list_marker(lines[j].s + jb, lines[j].len - jb, jind,
-                                     &jord, &jdel, &jsnum, &jmc, &jmb) ||
+                  (jind < 4 &&
+                   is_thematic_break(lines[j].s + jb, lines[j].len - jb)) ||
+                  !parse_list_marker(lines[j].s + jb, lines[j].len - jb,
+                                     lines[j].col_mod4 + jind, &jord, &jdel,
+                                     &jsnum, &jmc, &jmb) ||
                   jord != ordered || jdel != ldelim)
                 break;
 
@@ -3040,15 +3257,29 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                 icap = 16;
                 ilines = malloc(icap * sizeof(*ilines));
               }
+              char **lallocs = nullptr;
+              size_t lan = 0, lacap = 0;
+              size_t mlen = 1;
+              if (jord) {
+                mlen = 0;
+                while (jb + mlen < lines[j].len &&
+                       isdigit((unsigned char)lines[j].s[jb + mlen]))
+                  mlen++;
+                mlen++; /* '.' or ')' */
+              }
+              LineView after_marker = {
+                  lines[j].s + jb + mlen, lines[j].len - jb - mlen, 0,
+                  (uint8_t)((lines[j].col_mod4 + jind + mlen) & 3)};
               LineView first_lv =
-                  (LineView){lines[j].s + jb + jmb, lines[j].len - jb - jmb, 0};
+                  is_blank_line(after_marker.s, after_marker.len)
+                      ? (LineView){"", 0, 0, 0}
+                      : strip_columns_alloc(after_marker, jmc - mlen, &lallocs,
+                                            &lan, &lacap);
               int has_content = !is_blank_line(first_lv.s, first_lv.len);
               int last_was_para = line_can_lazy_continue(first_lv, 0);
               ilines[in++] = first_lv;
               j++;
               int item_had_blank = 0;
-              char **lallocs = nullptr;
-              size_t lan = 0, lacap = 0;
               while (j < nlines) {
                 if (is_blank_line(lines[j].s, lines[j].len)) {
                   if (!has_content)
@@ -3059,7 +3290,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                   if (k >= nlines)
                     break;
                   size_t kb = 0;
-                  size_t kind = count_indent(lines[k].s, lines[k].len, &kb);
+                  size_t kind = count_indent_lv(lines[k], &kb);
                   if (kind >= content_col) {
                     item_had_blank = 1;
                     last_was_para = 0;
@@ -3068,7 +3299,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                         icap *= 2;
                         ilines = realloc(ilines, icap * sizeof(*ilines));
                       }
-                      ilines[in++] = (LineView){"", 0, 0};
+                      ilines[in++] = (LineView){"", 0, 0, 0};
                       j++;
                     }
                     continue;
@@ -3076,7 +3307,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                   break;
                 }
                 size_t nb = 0;
-                size_t nind = count_indent(lines[j].s, lines[j].len, &nb);
+                size_t nind = count_indent_lv(lines[j], &nb);
                 if (nind >= content_col) {
                   has_content = 1;
                   if (in == icap) {

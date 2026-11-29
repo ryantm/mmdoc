@@ -9,3 +9,5 @@ Other licenses that might be relevant to this project:
 * [fuse.js](https://github.com/krisk/fuse) source code is merged into the mmdoc binary so that it can be used in the HTML outputs.
 
 * Some styling and HTML DOM object layout are based on [mdBook](https://github.com/rust-lang/mdBook/) source code.
+
+* The [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) test suite (`test/commonmark_0_31_2.json`) is licensed under CC-BY-SA 4.0 and is used only during testing.

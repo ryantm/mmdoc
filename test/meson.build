@@ -9,6 +9,10 @@ configure_file(input : 'testconfig.h.in',
   configuration : test_conf)
 
 markdown_exe = executable('markdown_test', ['markdown.c'])
+commonmark_exe = executable('commonmark_test', ['commonmark.c'],
+                            link_with : [ shared_lib ])
 
 test('unittest', exe)
 test('markdown', markdown_exe, args : [mmdoc])
+test('commonmark', commonmark_exe,
+     args : [meson.current_source_dir() + '/commonmark_0_31_2.json'])
