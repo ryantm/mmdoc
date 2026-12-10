@@ -613,7 +613,7 @@ section#main {
 
 main {
   --main-padding-top: 2.75rem;
-  width: min(100%, var(--content-width));
+  width: 100%;
   margin: 0 auto;
   padding: var(--main-padding-top) 2.25rem 6rem;
 }
