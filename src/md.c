@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "md.h"
+#include "fast_scan.h"
 #include "md_tables.h"
 #include <ctype.h>
 #include <stdckdint.h>
@@ -657,14 +658,7 @@ static size_t decode_entity(const char *s, size_t len, char out[8],
 
 static uint32_t unescape_slice(MdDoc *doc, const char *s, size_t len,
                                uint32_t *out_len, bool *in_pool) {
-  bool needs = false;
-  for (size_t i = 0; i < len; i++) {
-    if (s[i] == '\\' || s[i] == '&') {
-      needs = true;
-      break;
-    }
-  }
-  if (!needs) {
+  if (!mmdoc_has_unescape_special(s, len)) {
     if (s >= doc->src && s <= doc->src + doc->src_len) {
       *out_len = (uint32_t)len;
       *in_pool = false;
@@ -720,11 +714,6 @@ static uint32_t unescape_slice(MdDoc *doc, const char *s, size_t len,
 }
 
 /* ---- Inline Parser (strictly O(n) with bracket & delimiter stacks) ---- */
-
-static constexpr unsigned char inline_special[256] = {
-    ['\n'] = 1, ['\r'] = 1, ['`'] = 1, ['*'] = 1,  ['_'] = 1, ['['] = 1,
-    [']'] = 1,  ['!'] = 1,  ['<'] = 1, ['\\'] = 1, ['&'] = 1,
-};
 
 static const char *parse_inline_link_dest(MdDoc *doc, const char *p,
                                           const char *end, uint32_t *url_off,
@@ -1186,7 +1175,7 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
   const char *p = start;
   while (p < end && !doc->parse_error) {
     const char *run = p;
-    while (p < end && !inline_special[(unsigned char)*p])
+    while (p < end && !mmdoc_lut_inline[(unsigned char)*p])
       p++;
     if (p > run)
       append_text_node(doc, parent, run, (size_t)(p - run), 0);
@@ -2829,6 +2818,28 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
 
     /* 1. Indented code block (>= 4 spaces, only outside paragraph) */
     if (!in_para && indent >= 4) {
+      if (doc->meta_only) {
+        size_t j = i;
+        size_t last_nonblank = i;
+        while (j < nlines) {
+          if (is_blank_line(lines[j].s, lines[j].len)) {
+            j++;
+            continue;
+          }
+          size_t jb = 0;
+          if (count_indent_lv(lines[j], &jb) < 4)
+            break;
+          last_nonblank = j + 1;
+          j++;
+        }
+        uint32_t cid = node_new(doc, MD_CODE_BLOCK);
+        if (cid != 0) {
+          doc->nodes[cid].col = cur_col;
+          node_append(doc, parent, cid);
+        }
+        i = last_nonblank;
+        continue;
+      }
       ScratchBuf cbuf = {};
       size_t j = i;
       size_t last_nonblank = i;
@@ -3067,6 +3078,26 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           p_contiguous = 0;
         }
         size_t j = i + 1;
+        if (doc->meta_only) {
+          while (j < nlines) {
+            size_t jb = 0;
+            size_t jind = count_indent(lines[j].s, lines[j].len, &jb);
+            if (jind < 4 &&
+                is_fence_close(lines[j].s + jb, lines[j].len - jb, fch, flen)) {
+              j++;
+              break;
+            }
+            j++;
+          }
+          uint32_t cid = node_new(doc, MD_CODE_BLOCK);
+          if (cid != 0) {
+            doc->nodes[cid].col = cur_col;
+            doc->nodes[cid].flags |= MD_F_FENCED;
+            node_append(doc, parent, cid);
+          }
+          i = j;
+          continue;
+        }
         int can_zero_copy =
             (indent == 0 && j < nlines && lines[j].s >= doc->src &&
              lines[j].s <= doc->src + doc->src_len);
@@ -3371,6 +3402,26 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
             finalize_paragraph(doc, parent, pbuf.data, pbuf.len, 0, p_col);
           pbuf.len = 0;
           p_contiguous = 0;
+        }
+        if (doc->meta_only) {
+          size_t j = i;
+          while (j < nlines) {
+            if (htype >= 6 && is_blank_line(lines[j].s, lines[j].len))
+              break;
+            if (htype <= 5 &&
+                html_block_ends_on_line(htype, lines[j].s, lines[j].len)) {
+              j++;
+              break;
+            }
+            j++;
+          }
+          uint32_t hb = node_new(doc, MD_HTML_BLOCK);
+          if (hb != 0) {
+            doc->nodes[hb].col = cur_col;
+            node_append(doc, parent, hb);
+          }
+          i = j;
+          continue;
         }
         ScratchBuf hbuf = {};
         size_t j = i;
@@ -3892,7 +3943,7 @@ static void group_deflists(MdDoc *doc, uint32_t root_container,
 /* ---- Phase 2: Parse inlines for all leaf blocks ---- */
 
 static void parse_all_inlines(MdDoc *doc, const char *file_path,
-                              bool collect_meta) {
+                              bool collect_meta, bool meta_only) {
   uint32_t block_count = doc->nodes_len;
   for (uint32_t id = 1; id < block_count && !doc->parse_error; id++) {
     MdNodeType t = doc->nodes[id].type;
@@ -3902,6 +3953,10 @@ static void parse_all_inlines(MdDoc *doc, const char *file_path,
       continue;
     const char *s = md_text_ptr(doc, &doc->nodes[id]);
     size_t len = doc->nodes[id].text_len;
+    bool need_title = collect_meta && t == MD_HEADING &&
+                      doc->nodes[id].aux_len > 0 && doc->title == nullptr;
+    if (meta_only && !need_title && md_memmem(s, len, "]{#", 3) == nullptr)
+      continue;
     char *tmp_copy = nullptr;
     if (doc->nodes[id].flags & MD_F_TEXT_POOL) {
       tmp_copy = malloc(len + 1);
@@ -3918,8 +3973,7 @@ static void parse_all_inlines(MdDoc *doc, const char *file_path,
     if (doc->parse_error)
       return;
 
-    if (collect_meta && t == MD_HEADING && doc->nodes[id].aux_len > 0 &&
-        doc->title == nullptr) {
+    if (need_title) {
       char *tbuf = nullptr;
       size_t tlen = 0, tcap = 0;
       extract_plain_title(doc, id, &tbuf, &tlen, &tcap);
@@ -3943,15 +3997,17 @@ static void parse_all_inlines(MdDoc *doc, const char *file_path,
 
 /* ---- Public API ---- */
 
-int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
-                    const char *file_path, bool collect_meta) {
+static int md_parse_buffer_ex(MdDoc *doc, const char *data, size_t len,
+                              const char *file_path, bool collect_meta,
+                              bool meta_only) {
   *doc = (MdDoc){
       .src = (char *)data,
       .src_len = len,
       .owns_src = false,
+      .meta_only = meta_only,
   };
 
-  uint32_t init_nodes = (uint32_t)(len / 16) + 64;
+  uint32_t init_nodes = (uint32_t)(len / (meta_only ? 64 : 16)) + 64;
   if (init_nodes < 128)
     init_nodes = 128;
   doc->nodes = malloc((size_t)init_nodes * sizeof(MdNode));
@@ -3961,7 +4017,7 @@ int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
   doc->nodes_len = 1;
   doc->nodes[0] = (MdNode){};
 
-  size_t init_pool = len / 4 + 256;
+  size_t init_pool = len / (meta_only ? 16 : 4) + 256;
   doc->pool = malloc(init_pool);
   if (doc->pool == nullptr) {
     md_doc_free(doc);
@@ -4018,7 +4074,7 @@ int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
     group_deflists(doc, root, file_path, collect_meta);
 
   if (!doc->parse_error)
-    parse_all_inlines(doc, file_path, collect_meta);
+    parse_all_inlines(doc, file_path, collect_meta, meta_only);
 
   if (doc->anchor_overflow || doc->parse_error) {
     md_doc_free(doc);
@@ -4027,7 +4083,13 @@ int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
   return 0;
 }
 
-int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
+int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
+                    const char *file_path, bool collect_meta) {
+  return md_parse_buffer_ex(doc, data, len, file_path, collect_meta, false);
+}
+
+static int md_parse_file_ex(MdDoc *doc, const char *file_path,
+                            bool collect_meta, bool meta_only) {
   FILE *f = fopen(file_path, "rb");
   if (f == nullptr)
     return -1;
@@ -4087,13 +4149,22 @@ int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
     free(buf);
     return -1;
   }
-  int rc = md_parse_buffer(doc, buf, total, file_path, collect_meta);
+  int rc =
+      md_parse_buffer_ex(doc, buf, total, file_path, collect_meta, meta_only);
   if (rc != 0) {
     free(buf);
     return -1;
   }
   doc->owns_src = true;
   return 0;
+}
+
+int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
+  return md_parse_file_ex(doc, file_path, collect_meta, false);
+}
+
+int md_parse_file_meta_only(MdDoc *doc, const char *file_path) {
+  return md_parse_file_ex(doc, file_path, true, true);
 }
 
 void md_doc_free(MdDoc *doc) {

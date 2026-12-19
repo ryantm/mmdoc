@@ -1,9 +1,24 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #pragma once
 #include "inputs.h"
+#include "md.h"
 #include "render.h"
 #include "types.h"
+#include <stdio.h>
 
-[[nodiscard]] int mmdoc_single_write_from_chapters(
-    Inputs inputs, AnchorLocationArray anchor_locations,
-    const ChapterOutputs *chapters, size_t page_count);
+typedef struct {
+  FILE *file;
+  char *io_buf;
+  bool has_code_block;
+  bool failed;
+} MmdocSingleStream;
+
+[[nodiscard]] int
+mmdoc_single_stream_open(MmdocSingleStream *stream, Inputs inputs,
+                         const MdDoc *toc_doc,
+                         AnchorLocationArray anchor_locations);
+[[nodiscard]] int mmdoc_single_stream_write_chapter(MmdocSingleStream *stream,
+                                                    const MmdocBuf *single_html,
+                                                    bool has_code_block);
+[[nodiscard]] int mmdoc_single_stream_finish(MmdocSingleStream *stream);
+void mmdoc_single_stream_abort(MmdocSingleStream *stream);

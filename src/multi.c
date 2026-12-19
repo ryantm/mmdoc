@@ -1,15 +1,20 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "multi.h"
 #include "asset.h"
-#include "build.h"
 #include "files.h"
 #include "html.h"
 #include "mkdir_p.h"
 #include "render.h"
 #include <ctype.h>
+#include <fcntl.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+static constexpr char SEARCH_INDEX_PREFIX[] = "search_index.";
+static constexpr char SEARCH_INDEX_PLACEHOLDER_HEX[] = "0000000000000000";
+static constexpr char SEARCH_INDEX_SUFFIX[] = ".js";
 
 static int write_toc_with_url(FILE *page_file, const MmdocTocHtml *toc,
                               const char *multipage_url) {
@@ -197,10 +202,11 @@ write_chapter_pagination(FILE *page_file,
   return fputs("        </nav>\n", page_file) == EOF ? -1 : 0;
 }
 
-static int write_page_footer(FILE *page_file, const char *search_index_name,
-                             bool has_code_block,
-                             const AnchorLocation *prev_anchor_location,
-                             const AnchorLocation *next_anchor_location) {
+static int
+write_page_footer_with_placeholder(FILE *page_file, bool has_code_block,
+                                   const AnchorLocation *prev_anchor_location,
+                                   const AnchorLocation *next_anchor_location,
+                                   off_t *out_hash_offset) {
   if (write_chapter_pagination(page_file, prev_anchor_location,
                                next_anchor_location) != 0 ||
       fputs("        </main>\n"
@@ -220,7 +226,16 @@ static int write_page_footer(FILE *page_file, const char *search_index_name,
       fputs("'></script>\n<script defer src='", page_file) == EOF ||
       fputs(asset_file_name(ASSET_MMDOC_SEARCH_JS), page_file) == EOF ||
       fputs("' data-search-index='", page_file) == EOF ||
-      fputs(search_index_name, page_file) == EOF ||
+      fputs(SEARCH_INDEX_PREFIX, page_file) == EOF)
+    return -1;
+
+  off_t pos = ftello(page_file);
+  if (pos < 0)
+    return -1;
+  *out_hash_offset = pos;
+
+  if (fputs(SEARCH_INDEX_PLACEHOLDER_HEX, page_file) == EOF ||
+      fputs(SEARCH_INDEX_SUFFIX, page_file) == EOF ||
       fputs("' data-fuse='", page_file) == EOF ||
       fputs(asset_file_name(ASSET_FUSE_BASIC_MIN_JS), page_file) == EOF ||
       fputs("'></script>\n"
@@ -230,38 +245,6 @@ static int write_page_footer(FILE *page_file, const char *search_index_name,
             page_file) == EOF)
     return -1;
   return 0;
-}
-
-static int write_multipage_from_buffer(
-    Inputs inputs, const MmdocTocHtml *toc_html, const char *search_index_name,
-    const AnchorLocation *anchor_location,
-    const AnchorLocation *prev_anchor_location,
-    const AnchorLocation *next_anchor_location, const MmdocBuf *body_html,
-    bool body_has_code_block) {
-  FILE *page_file = fopen(anchor_location->multipage_output_file_path, "wb");
-  if (page_file == nullptr)
-    return -1;
-  char io_buf[65536];
-  setvbuf(page_file, io_buf, _IOFBF, sizeof(io_buf));
-
-  bool has_code_block = toc_html->has_code_block || body_has_code_block;
-  bool failed =
-      write_page_head_and_nav(page_file, inputs, anchor_location,
-                              prev_anchor_location,
-                              next_anchor_location) != 0 ||
-      write_toc_with_url(page_file, toc_html, anchor_location->multipage_url) !=
-          0 ||
-      write_page_after_toc(page_file) != 0 ||
-      (body_html->len > 0 && fwrite(body_html->data, 1, body_html->len,
-                                    page_file) != body_html->len) ||
-      write_page_footer(page_file, search_index_name, has_code_block,
-                        prev_anchor_location, next_anchor_location) != 0;
-
-  if (ferror(page_file))
-    failed = true;
-  if (fclose(page_file) != 0)
-    failed = true;
-  return failed ? -1 : 0;
 }
 
 static char *chapter_md_url(const AnchorLocation *chapter) {
@@ -323,194 +306,6 @@ static int write_static_assets(const char *out, bool any_code_blocks) {
   return 0;
 }
 
-static int write_search_index_file(const char *out,
-                                   const char *search_index_name,
-                                   const ChapterOutputs *chapters,
-                                   size_t page_count) {
-  const char *prefix = "window.mmdocSearchCorpus = [";
-  size_t prefix_len = strlen(prefix);
-  char *search_index_path = mmdoc_file_path(out, search_index_name);
-  FILE *search_file =
-      search_index_path != nullptr ? fopen(search_index_path, "wb") : nullptr;
-  free(search_index_path);
-  if (search_file == nullptr)
-    return -1;
-  char search_io_buf[65536];
-  setvbuf(search_file, search_io_buf, _IOFBF, sizeof(search_io_buf));
-  bool failed = fwrite(prefix, 1, prefix_len, search_file) != prefix_len;
-  for (size_t i = 0; !failed && i < page_count; i++) {
-    if (i > 0 && fwrite("\n,", 1, 2, search_file) != 2) {
-      failed = true;
-      break;
-    }
-    if (chapters[i].search_json.len > 0 &&
-        fwrite(chapters[i].search_json.data, 1, chapters[i].search_json.len,
-               search_file) != chapters[i].search_json.len) {
-      failed = true;
-      break;
-    }
-  }
-  if (!failed) {
-    const char *suffix = page_count > 0 ? "\n]" : "]";
-    size_t suffix_len = strlen(suffix);
-    if (fwrite(suffix, 1, suffix_len, search_file) != suffix_len)
-      failed = true;
-  }
-  if (fclose(search_file) != 0)
-    failed = true;
-  return failed ? -1 : 0;
-}
-
-static int write_staged_llms_files(Inputs inputs, const char *index_path,
-                                   const char *full_path,
-                                   AnchorLocationArray toc_anchor_locations,
-                                   const size_t *page_indices,
-                                   const ChapterOutputs *chapters,
-                                   size_t page_count) {
-  FILE *index_file = index_path != nullptr ? fopen(index_path, "wb") : nullptr;
-  FILE *full_file = full_path != nullptr ? fopen(full_path, "wb") : nullptr;
-  bool failed = false;
-  if (index_file == nullptr || full_file == nullptr ||
-      fprintf(index_file,
-              "# %s\n\n[Full manual](llms-full.txt)\n\n## Chapters\n\n",
-              inputs.project_name) < 0) {
-    failed = true;
-  } else {
-    char full_buf[65536];
-    setvbuf(full_file, full_buf, _IOFBF, sizeof(full_buf));
-    for (size_t i = 0; i < page_count; i++) {
-      const AnchorLocation *chapter =
-          &toc_anchor_locations.array[page_indices[i]];
-      if (write_markdown_index_entry(index_file, chapter) != 0 ||
-          (i > 0 && fputc('\n', full_file) == EOF) ||
-          (chapters[i].full_md.len > 0 &&
-           fwrite(chapters[i].full_md.data, 1, chapters[i].full_md.len,
-                  full_file) != chapters[i].full_md.len)) {
-        failed = true;
-        break;
-      }
-    }
-  }
-  if (index_file != nullptr && fclose(index_file) != 0)
-    failed = true;
-  if (full_file != nullptr && fclose(full_file) != 0)
-    failed = true;
-  return failed ? -1 : 0;
-}
-
-static int write_chapter_md(const AnchorLocation *loc,
-                            const MmdocBuf *chapter_md) {
-  char *dest =
-      mmdoc_file_path(loc->multipage_output_directory_path, "index.md");
-  if (dest == nullptr)
-    return -1;
-  FILE *f = fopen(dest, "wb");
-  if (f == nullptr) {
-    perror(dest);
-    free(dest);
-    return -1;
-  }
-  char io_buf[65536];
-  setvbuf(f, io_buf, _IOFBF, sizeof(io_buf));
-  bool failed =
-      chapter_md->len > 0 &&
-      fwrite(chapter_md->data, 1, chapter_md->len, f) != chapter_md->len;
-  if (fclose(f) != 0)
-    failed = true;
-  free(dest);
-  return failed ? -1 : 0;
-}
-
-typedef struct {
-  Inputs inputs;
-  const MmdocTocHtml *toc_html;
-  bool any_code_blocks;
-  const char *search_index_name;
-  const char *llms_index_path;
-  const char *llms_full_path;
-  AnchorLocationArray toc_anchor_locations;
-  const size_t *page_indices;
-  const size_t *write_order;
-  size_t page_count;
-  const ChapterOutputs *chapters;
-  size_t next_job;
-  int failed;
-} ChapterWriteCtx;
-
-static void *chapter_write_worker(void *arg) {
-  ChapterWriteCtx *ctx = arg;
-  size_t total_jobs = ctx->page_count + 3;
-  for (;;) {
-    size_t job = __atomic_fetch_add(&ctx->next_job, 1, __ATOMIC_RELAXED);
-    if (job >= total_jobs)
-      break;
-    if (__atomic_load_n(&ctx->failed, __ATOMIC_RELAXED))
-      break;
-
-    if (job == 0) {
-      if (write_staged_llms_files(ctx->inputs, ctx->llms_index_path,
-                                  ctx->llms_full_path,
-                                  ctx->toc_anchor_locations, ctx->page_indices,
-                                  ctx->chapters, ctx->page_count) != 0) {
-        __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
-        break;
-      }
-      continue;
-    }
-    if (job == 1) {
-      if (write_search_index_file(ctx->inputs.out_multi, ctx->search_index_name,
-                                  ctx->chapters, ctx->page_count) != 0) {
-        __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
-        break;
-      }
-      continue;
-    }
-    if (job == 2) {
-      if (write_static_assets(ctx->inputs.out_multi, ctx->any_code_blocks) !=
-          0) {
-        __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
-        break;
-      }
-      continue;
-    }
-
-    size_t slot = job - 3;
-    size_t i = ctx->write_order != nullptr ? ctx->write_order[slot] : slot;
-    const AnchorLocation *loc =
-        &ctx->toc_anchor_locations.array[ctx->page_indices[i]];
-    const AnchorLocation *prev =
-        i > 0 ? &ctx->toc_anchor_locations.array[ctx->page_indices[i - 1]]
-              : nullptr;
-    const AnchorLocation *next =
-        i + 1 < ctx->page_count
-            ? &ctx->toc_anchor_locations.array[ctx->page_indices[i + 1]]
-            : nullptr;
-
-    if (loc->multipage_output_directory_path != nullptr &&
-        strcmp(loc->multipage_output_directory_path, ctx->inputs.out_multi) !=
-            0 &&
-        mkdir_p(loc->multipage_output_directory_path) != 0) {
-      __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
-      break;
-    }
-
-    const MmdocBuf *multi_html = ctx->chapters[i].multi_html.data != nullptr
-                                     ? &ctx->chapters[i].multi_html
-                                     : &ctx->chapters[i].single_html;
-    const MmdocBuf *chap_md = ctx->chapters[i].chapter_md.data != nullptr
-                                  ? &ctx->chapters[i].chapter_md
-                                  : &ctx->chapters[i].full_md;
-    if (write_multipage_from_buffer(
-            ctx->inputs, ctx->toc_html, ctx->search_index_name, loc, prev, next,
-            multi_html, ctx->chapters[i].has_code_block) != 0 ||
-        write_chapter_md(loc, chap_md) != 0) {
-      __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
-      break;
-    }
-  }
-  return nullptr;
-}
-
 static int publish_staged_file(const char *temporary, const char *directory,
                                const char *name) {
   char *path = mmdoc_file_path(directory, name);
@@ -523,125 +318,274 @@ static int publish_staged_file(const char *temporary, const char *directory,
   return res;
 }
 
-int mmdoc_multi_write_from_chapters(Inputs inputs,
-                                    AnchorLocationArray toc_anchor_locations,
-                                    const size_t *page_indices,
-                                    size_t page_count,
-                                    AnchorLocationArray anchor_locations,
-                                    const ChapterOutputs *chapters,
-                                    size_t num_workers) {
+static int patch_search_hash_file(const char *path, off_t offset,
+                                  const char hex16[16]) {
+  int fd = open(path, O_WRONLY);
+  if (fd < 0)
+    return -1;
+  size_t done = 0;
+  while (done < 16) {
+    ssize_t n = pwrite(fd, hex16 + done, 16 - done, offset + (off_t)done);
+    if (n <= 0) {
+      close(fd);
+      return -1;
+    }
+    done += (size_t)n;
+  }
+  return close(fd) == 0 ? 0 : -1;
+}
+
+int mmdoc_multi_write_chapter_files(Inputs inputs, const MmdocTocHtml *toc_html,
+                                    const AnchorLocation *loc,
+                                    const AnchorLocation *prev,
+                                    const AnchorLocation *next,
+                                    const ChapterOutputs *chap,
+                                    off_t *out_hash_offset) {
+  *out_hash_offset = -1;
+  if (loc->multipage_output_directory_path != nullptr &&
+      strcmp(loc->multipage_output_directory_path, inputs.out_multi) != 0 &&
+      mkdir_p(loc->multipage_output_directory_path) != 0)
+    return -1;
+
+  /* 1. Write multi/<chapter>/index.html directly using patch-streaming. */
+  FILE *page_file = fopen(loc->multipage_output_file_path, "wb");
+  if (page_file == nullptr)
+    return -1;
+  char io_buf[65536];
+  setvbuf(page_file, io_buf, _IOFBF, sizeof(io_buf));
+
+  bool has_code_block = toc_html->has_code_block || chap->has_code_block;
+  bool failed =
+      write_page_head_and_nav(page_file, inputs, loc, prev, next) != 0 ||
+      write_toc_with_url(page_file, toc_html, loc->multipage_url) != 0 ||
+      write_page_after_toc(page_file) != 0 ||
+      mmdoc_write_patched_html(page_file, &chap->single_html,
+                               chap->html_patches,
+                               chap->html_patches_used) != 0 ||
+      write_page_footer_with_placeholder(page_file, has_code_block, prev, next,
+                                         out_hash_offset) != 0;
+
+  if (ferror(page_file))
+    failed = true;
+  if (fclose(page_file) != 0)
+    failed = true;
+  if (failed)
+    return -1;
+
+  /* 2. Write multi/<chapter>/index.md directly using patch-streaming. */
+  char *dest =
+      mmdoc_file_path(loc->multipage_output_directory_path, "index.md");
+  if (dest == nullptr)
+    return -1;
+  FILE *md_file = fopen(dest, "wb");
+  if (md_file == nullptr) {
+    perror(dest);
+    free(dest);
+    return -1;
+  }
+  setvbuf(md_file, io_buf, _IOFBF, sizeof(io_buf));
+  failed = mmdoc_write_patched_md(md_file, &chap->full_md, chap->md_patches,
+                                  chap->md_patches_used) != 0;
+  if (ferror(md_file))
+    failed = true;
+  if (fclose(md_file) != 0)
+    failed = true;
+  free(dest);
+  return failed ? -1 : 0;
+}
+
+int mmdoc_multi_stream_open(MmdocMultiStream *ms, Inputs inputs,
+                            const MdDoc *toc_doc,
+                            AnchorLocationArray anchor_locations) {
+  *ms = (MmdocMultiStream){};
   char *out = inputs.out_multi;
   if (mkdir_p(out) != 0) {
     fprintf(stderr, "Error recursively making directory %s\n", out);
     return -1;
   }
 
-  MmdocTocHtml toc_html = {};
-  if (mmdoc_render_toc_multipage(inputs.toc_path, anchor_locations,
-                                 &toc_html) != 0)
+  int toc_rc =
+      toc_doc != nullptr
+          ? mmdoc_render_toc_multipage_from_doc(toc_doc, inputs.toc_path,
+                                                anchor_locations, &ms->toc_html)
+          : mmdoc_render_toc_multipage(inputs.toc_path, anchor_locations,
+                                       &ms->toc_html);
+  if (toc_rc != 0)
     return -1;
-  bool toc_has_code_block = toc_html.has_code_block;
+  ms->any_code_blocks = ms->toc_html.has_code_block;
 
-  /* Fast 32-byte/iter XXH64 hash of search_index in memory so we know its final
-   * filename before writing any HTML page (zero temp re-read, zero patching).
-   */
+  ms->staging = mmdoc_file_path(out, ".mmdoc-XXXXXX");
+  if (ms->staging == nullptr || mkdtemp(ms->staging) == nullptr) {
+    free(ms->staging);
+    ms->staging = nullptr;
+    mmdoc_multi_stream_abort(ms);
+    return -1;
+  }
+
+  ms->index_path = mmdoc_file_path(ms->staging, "llms.txt");
+  ms->full_path = mmdoc_file_path(ms->staging, "llms-full.txt");
+  ms->search_path = mmdoc_file_path(ms->staging, "search_index.tmp");
+  if (ms->index_path == nullptr || ms->full_path == nullptr ||
+      ms->search_path == nullptr) {
+    mmdoc_multi_stream_abort(ms);
+    return -1;
+  }
+
+  ms->index_file = fopen(ms->index_path, "wb");
+  ms->full_file = fopen(ms->full_path, "wb");
+  ms->search_file = fopen(ms->search_path, "wb");
+  if (ms->index_file == nullptr || ms->full_file == nullptr ||
+      ms->search_file == nullptr) {
+    mmdoc_multi_stream_abort(ms);
+    return -1;
+  }
+
+  ms->full_io_buf = malloc(65536);
+  if (ms->full_io_buf != nullptr)
+    setvbuf(ms->full_file, ms->full_io_buf, _IOFBF, 65536);
+  ms->search_io_buf = malloc(65536);
+  if (ms->search_io_buf != nullptr)
+    setvbuf(ms->search_file, ms->search_io_buf, _IOFBF, 65536);
+
+  if (fprintf(ms->index_file,
+              "# %s\n\n[Full manual](llms-full.txt)\n\n## Chapters\n\n",
+              inputs.project_name) < 0) {
+    mmdoc_multi_stream_abort(ms);
+    return -1;
+  }
+
   const char *prefix = "window.mmdocSearchCorpus = [";
   size_t prefix_len = strlen(prefix);
-  AssetHashState hash_state;
-  asset_hash_state_init(&hash_state);
-  asset_hash_state_feed(&hash_state, (const unsigned char *)prefix, prefix_len);
-  bool any_code_blocks = toc_has_code_block;
-  for (size_t i = 0; i < page_count; i++) {
-    any_code_blocks = any_code_blocks || chapters[i].has_code_block;
-    if (i > 0)
-      asset_hash_state_feed(&hash_state, (const unsigned char *)"\n,", 2);
-    if (chapters[i].search_json.len > 0)
-      asset_hash_state_feed(&hash_state,
-                            (const unsigned char *)chapters[i].search_json.data,
-                            chapters[i].search_json.len);
-  }
-  if (page_count > 0)
-    asset_hash_state_feed(&hash_state, (const unsigned char *)"\n]", 2);
-  else
-    asset_hash_state_feed(&hash_state, (const unsigned char *)"]", 1);
-
-  char search_index_name[ASSET_FILE_NAME_SIZE];
-  asset_format_hashed_name("search_index", "js",
-                           asset_hash_state_final(&hash_state),
-                           search_index_name, sizeof(search_index_name));
-
-  char *staging = mmdoc_file_path(out, ".mmdoc-XXXXXX");
-  if (staging == nullptr || mkdtemp(staging) == nullptr) {
-    free(staging);
-    mmdoc_toc_html_free(&toc_html);
+  asset_hash_state_init(&ms->search_hash);
+  asset_hash_state_feed(&ms->search_hash, (const unsigned char *)prefix,
+                        prefix_len);
+  if (fwrite(prefix, 1, prefix_len, ms->search_file) != prefix_len) {
+    mmdoc_multi_stream_abort(ms);
     return -1;
   }
-  char *index_path = mmdoc_file_path(staging, "llms.txt");
-  char *full_path = mmdoc_file_path(staging, "llms-full.txt");
+  return 0;
+}
 
-  /* Sort chapter writes by descending output size (LPT) so large chapters start
-   * immediately while smaller chapters fill remaining worker slots. */
-  size_t *write_order = nullptr;
-  if (page_count > 1) {
-    size_t *weights = malloc(page_count * sizeof(*weights));
-    if (weights != nullptr) {
-      for (size_t i = 0; i < page_count; i++) {
-        weights[i] =
-            (chapters[i].multi_html.data != nullptr
-                 ? chapters[i].multi_html.len
-                 : chapters[i].single_html.len) +
-            (chapters[i].chapter_md.data != nullptr ? chapters[i].chapter_md.len
-                                                    : chapters[i].full_md.len);
-      }
-      write_order = mmdoc_sort_desc_order(weights, page_count);
-      free(weights);
+int mmdoc_multi_stream_commit_chapter(MmdocMultiStream *ms,
+                                      const AnchorLocation *chapter,
+                                      const MmdocBuf *full_md,
+                                      const MmdocBuf *search_json,
+                                      bool has_code_block) {
+  if (ms->failed)
+    return -1;
+  size_t idx = ms->chapters_committed;
+  if (write_markdown_index_entry(ms->index_file, chapter) != 0 ||
+      (idx > 0 && fputc('\n', ms->full_file) == EOF) ||
+      (full_md->len > 0 &&
+       fwrite(full_md->data, 1, full_md->len, ms->full_file) != full_md->len)) {
+    ms->failed = true;
+    return -1;
+  }
+
+  if (idx > 0) {
+    asset_hash_state_feed(&ms->search_hash, (const unsigned char *)"\n,", 2);
+    if (fwrite("\n,", 1, 2, ms->search_file) != 2) {
+      ms->failed = true;
+      return -1;
+    }
+  }
+  if (search_json->len > 0) {
+    asset_hash_state_feed(&ms->search_hash,
+                          (const unsigned char *)search_json->data,
+                          search_json->len);
+    if (fwrite(search_json->data, 1, search_json->len, ms->search_file) !=
+        search_json->len) {
+      ms->failed = true;
+      return -1;
     }
   }
 
-  ChapterWriteCtx ctx = {
-      .inputs = inputs,
-      .toc_html = &toc_html,
-      .any_code_blocks = any_code_blocks,
-      .search_index_name = search_index_name,
-      .llms_index_path = index_path,
-      .llms_full_path = full_path,
-      .toc_anchor_locations = toc_anchor_locations,
-      .page_indices = page_indices,
-      .write_order = write_order,
-      .page_count = page_count,
-      .chapters = chapters,
-      .next_job = 0,
-      .failed = (index_path == nullptr || full_path == nullptr) ? 1 : 0,
-  };
+  ms->any_code_blocks = ms->any_code_blocks || has_code_block;
+  ms->chapters_committed++;
+  return 0;
+}
 
-  size_t total_jobs = page_count + 3;
-  size_t threads_to_use =
-      num_workers > 1 ? (num_workers < total_jobs ? num_workers : total_jobs)
-                      : 1;
-  if (threads_to_use > 8)
-    threads_to_use = 8;
+int mmdoc_multi_stream_finish(MmdocMultiStream *ms, Inputs inputs,
+                              AnchorLocationArray toc_anchor_locations,
+                              const size_t *page_indices, size_t page_count,
+                              const off_t *hash_offsets) {
+  bool failed = ms->failed;
 
-  if (!ctx.failed)
-    mmdoc_run_parallel(threads_to_use, chapter_write_worker, &ctx);
+  const char *suffix = page_count > 0 ? "\n]" : "]";
+  size_t suffix_len = strlen(suffix);
+  asset_hash_state_feed(&ms->search_hash, (const unsigned char *)suffix,
+                        suffix_len);
+  if (!failed && fwrite(suffix, 1, suffix_len, ms->search_file) != suffix_len)
+    failed = true;
 
-  free(write_order);
-  mmdoc_toc_html_free(&toc_html);
+  if (ms->search_file != nullptr && fclose(ms->search_file) != 0)
+    failed = true;
+  ms->search_file = nullptr;
+  if (ms->full_file != nullptr && fclose(ms->full_file) != 0)
+    failed = true;
+  ms->full_file = nullptr;
+  if (ms->index_file != nullptr && fclose(ms->index_file) != 0)
+    failed = true;
+  ms->index_file = nullptr;
 
-  /* Publish llms-full.txt and llms.txt LAST only after every chapter succeeded
-   * (preserves atomic Markdown publishing guarantee). */
-  int result = ctx.failed ? -1 : 0;
-  if (result == 0)
-    result = publish_staged_file(full_path, out, "llms-full.txt");
-  if (result == 0)
-    result = publish_staged_file(index_path, out, "llms.txt");
+  uint64_t final_hash = asset_hash_state_final(&ms->search_hash);
+  char hex16[17];
+  snprintf(hex16, sizeof(hex16), "%016" PRIx64, final_hash);
+  char search_index_name[ASSET_FILE_NAME_SIZE];
+  asset_format_hashed_name("search_index", "js", final_hash, search_index_name,
+                           sizeof(search_index_name));
 
-  if (full_path != nullptr)
-    unlink(full_path);
-  if (index_path != nullptr)
-    unlink(index_path);
-  rmdir(staging);
-  free(full_path);
-  free(index_path);
-  free(staging);
-  return result;
+  /* 1. Publish search_index.<hash>.js and static assets. */
+  if (!failed && publish_staged_file(ms->search_path, inputs.out_multi,
+                                     search_index_name) != 0)
+    failed = true;
+  if (!failed &&
+      write_static_assets(inputs.out_multi, ms->any_code_blocks) != 0)
+    failed = true;
+
+  /* 2. Patch the exact 16-byte hash slot in every multi/<chap>/index.html. */
+  for (size_t k = 0; !failed && k < page_count; k++) {
+    const AnchorLocation *loc = &toc_anchor_locations.array[page_indices[k]];
+    if (hash_offsets[k] < 0 ||
+        patch_search_hash_file(loc->multipage_output_file_path, hash_offsets[k],
+                               hex16) != 0)
+      failed = true;
+  }
+
+  /* 3. Publish llms-full.txt and llms.txt LAST (atomic publishing guarantee).
+   */
+  if (!failed && publish_staged_file(ms->full_path, inputs.out_multi,
+                                     "llms-full.txt") != 0)
+    failed = true;
+  if (!failed &&
+      publish_staged_file(ms->index_path, inputs.out_multi, "llms.txt") != 0)
+    failed = true;
+
+  mmdoc_multi_stream_abort(ms);
+  return failed ? -1 : 0;
+}
+
+void mmdoc_multi_stream_abort(MmdocMultiStream *ms) {
+  if (ms->search_file != nullptr)
+    fclose(ms->search_file);
+  if (ms->full_file != nullptr)
+    fclose(ms->full_file);
+  if (ms->index_file != nullptr)
+    fclose(ms->index_file);
+  if (ms->search_path != nullptr)
+    unlink(ms->search_path);
+  if (ms->full_path != nullptr)
+    unlink(ms->full_path);
+  if (ms->index_path != nullptr)
+    unlink(ms->index_path);
+  if (ms->staging != nullptr)
+    rmdir(ms->staging);
+  free(ms->search_path);
+  free(ms->full_path);
+  free(ms->index_path);
+  free(ms->staging);
+  free(ms->full_io_buf);
+  free(ms->search_io_buf);
+  mmdoc_toc_html_free(&ms->toc_html);
+  *ms = (MmdocMultiStream){};
 }

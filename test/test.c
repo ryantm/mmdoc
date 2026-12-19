@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "../src/anchors.h"
+#include "../src/arena.h"
 #include "../src/asset.h"
 #include "../src/build.h"
 #include "../src/files.h"
@@ -11,6 +12,8 @@
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2139,6 +2142,103 @@ static int test_site_heading_anchor_no_nested_links(void) {
   return 0;
 }
 
+static int test_verification_regressions(void) {
+  int f = 0;
+
+  /* 1. Arena slab 16-byte alignment (caught by CBMC 6.11) */
+  if (offsetof(MmdocArenaSlab, data) % 16 != 0) {
+    printf("FAIL: MmdocArenaSlab.data is not 16-byte aligned (%zu)\n",
+           offsetof(MmdocArenaSlab, data));
+    f++;
+  }
+  MmdocArena arena;
+  mmdoc_arena_init(&arena, 256);
+  void *p1 = mmdoc_arena_alloc(&arena, 1);
+  void *p2 = mmdoc_arena_alloc(&arena, 13);
+  void *p3 = mmdoc_arena_alloc(&arena, 512);
+  if (p1 == nullptr || p2 == nullptr || p3 == nullptr ||
+      ((uintptr_t)p1 % 16) != 0 || ((uintptr_t)p2 % 16) != 0 ||
+      ((uintptr_t)p3 % 16) != 0) {
+    printf("FAIL: mmdoc_arena_alloc returned unaligned pointer\n");
+    f++;
+  }
+  mmdoc_arena_destroy(&arena);
+
+  /* 2. Raw-HTML id= attribute escaping + malformed opening tag delimiter
+   *    (<nav\x98+>+ caught by libFuzzer) */
+  char root[] = "/tmp/mmdoc-verify-reg-XXXXXX";
+  if (mkdtemp(root) == nullptr)
+    return 1;
+  char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+  char page_path[PATH_MAX], single_out[PATH_MAX];
+  snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+  snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+  snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+  snprintf(page_path, sizeof(page_path), "%s/page.md", src_dir);
+  snprintf(single_out, sizeof(single_out), "%s/single/index.html", out_dir);
+
+  const char *page_md = "# Title with *em* {#top}\n\n"
+                        "<div id=\"sidebar\">blocked</div>\n\n"
+                        "<span ID='toc-sidebar'>blocked2</span>\n\n"
+                        "Malformed: <nav\x98+>+ ok\n\n"
+                        "Inline [span]{#span-a} and [second]{#span-b}\n\n"
+                        "```md\n# Fake {#fake-code}\n[]{#fake-span}\n```\n\n"
+                        "::: {.note #admon-id}\nInside admonition.\n:::\n\n"
+                        "Setext {#setext-id}\n"
+                        "======\n";
+  if (mkdir_p(src_dir) != 0 ||
+      write_text_file(toc_path, "* [Top](#top)\n") != 0 ||
+      write_text_file(page_path, page_md) != 0) {
+    rm_rf(root);
+    return 1;
+  }
+
+  if (run_mmdoc_build("VerifyReg", src_dir, out_dir) != 0 ||
+      file_contains(single_out, "<div id=\"sidebar\">") ||
+      file_contains(single_out, "<span ID='toc-sidebar'>") ||
+      !file_contains(single_out, "&lt;div id=&quot;sidebar&quot;&gt;") ||
+      file_contains(single_out, "</nav></main>")) {
+    printf("FAIL: raw-HTML id= escaping or malformed delimiter regression\n");
+    f++;
+  }
+
+  /* 3. md_parse_file_meta_only exact equivalence with md_parse_file(..., true)
+   */
+  MdDoc full = {}, meta = {};
+  if (md_parse_file(&full, page_path, true) != 0 ||
+      md_parse_file_meta_only(&meta, page_path) != 0) {
+    printf("FAIL: md_parse_file / meta_only parse error\n");
+    f++;
+  } else {
+    if (strcmp(full.title ? full.title : "", meta.title ? meta.title : "") !=
+        0) {
+      printf("FAIL: meta_only title mismatch: '%s' vs '%s'\n",
+             full.title ? full.title : "", meta.title ? meta.title : "");
+      f++;
+    }
+    if (full.anchors.used != meta.anchors.used) {
+      printf("FAIL: meta_only anchor count mismatch: %zu vs %zu\n",
+             full.anchors.used, meta.anchors.used);
+      f++;
+    } else {
+      for (size_t i = 0; i < full.anchors.used; i++) {
+        if (strcmp(full.anchors.array[i], meta.anchors.array[i]) != 0) {
+          printf("FAIL: meta_only anchor[%zu] mismatch: '%s' vs '%s'\n", i,
+                 full.anchors.array[i], meta.anchors.array[i]);
+          f++;
+        }
+      }
+    }
+  }
+  md_doc_free(&full);
+  md_doc_free(&meta);
+  rm_rf(root);
+
+  if (f == 0)
+    printf("verification regressions test passed\n");
+  return f ? 1 : 0;
+}
+
 int main(void) {
   int num_failed = 0;
   int num_tests = 0;
@@ -2233,6 +2333,8 @@ int main(void) {
   num_failed += test_site_toc_sentinel_and_dotted_paths();
   num_tests++;
   num_failed += test_site_heading_anchor_no_nested_links();
+  num_tests++;
+  num_failed += test_verification_regressions();
   num_tests++;
 
   printf("%d of %d tests passed.", num_tests - num_failed, num_tests);

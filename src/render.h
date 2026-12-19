@@ -20,16 +20,40 @@ void mmdoc_buf_init(MmdocBuf *buf, size_t initial_cap);
 void mmdoc_buf_free(MmdocBuf *buf);
 
 typedef struct {
+  size_t offset;
+  const char *prefix;
+  size_t prefix_len;
+} MmdocHtmlPatch;
+
+typedef struct {
+  size_t offset;
+  size_t full_len;
+  char *chap_str;
+  size_t chap_len;
+} MmdocMdPatch;
+
+typedef struct {
   MmdocBuf single_html;
-  MmdocBuf multi_html;
+  MmdocHtmlPatch *html_patches;
+  size_t html_patches_used;
   MmdocBuf full_md;
-  MmdocBuf chapter_md;
+  MmdocMdPatch *md_patches;
+  size_t md_patches_used;
   MmdocBuf search_json;
   MmdocBuf warnings;
   bool has_code_block;
 } ChapterOutputs;
 
+void chapter_outputs_free_patches(ChapterOutputs *out);
 void chapter_outputs_free(ChapterOutputs *out);
+
+[[nodiscard]] int mmdoc_write_patched_html(FILE *f, const MmdocBuf *single_html,
+                                           const MmdocHtmlPatch *patches,
+                                           size_t patch_count);
+
+[[nodiscard]] int mmdoc_write_patched_md(FILE *f, const MmdocBuf *full_md,
+                                         const MmdocMdPatch *patches,
+                                         size_t patch_count);
 
 typedef struct {
   MmdocBuf html;
@@ -56,9 +80,19 @@ void mmdoc_toc_html_free(MmdocTocHtml *toc);
                                           AnchorLocationArray anchor_locations);
 
 [[nodiscard]] int
+mmdoc_render_toc_single_from_doc(const MdDoc *doc, const char *file_path,
+                                 FILE *output_file,
+                                 AnchorLocationArray anchor_locations);
+
+[[nodiscard]] int
 mmdoc_render_toc_multipage(const char *file_path,
                            AnchorLocationArray anchor_locations,
                            MmdocTocHtml *out_toc);
+
+[[nodiscard]] int
+mmdoc_render_toc_multipage_from_doc(const MdDoc *doc, const char *file_path,
+                                    AnchorLocationArray anchor_locations,
+                                    MmdocTocHtml *out_toc);
 
 /* Render all outputs (Markdown, search JSON, single HTML, multi HTML) for one
  * chapter from a single already-parsed MdDoc. */

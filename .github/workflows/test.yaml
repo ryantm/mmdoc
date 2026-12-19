@@ -35,6 +35,31 @@ jobs:
             meson compile -C "$dir"
             meson test -C "$dir" --print-errorlogs
           '
+      - name: ThreadSanitizer tests (Clang TSan)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          nix shell --inputs-from . nixpkgs#clang_21 -c nix develop --command bash -euo pipefail -c '
+            dir="${RUNNER_TEMP:-/tmp}/mmdoc-build-tsan"
+            CC=clang meson setup "$dir" --buildtype=debugoptimized -Db_sanitize=thread -Db_lundef=false
+            meson compile -C "$dir"
+            meson test -C "$dir" --print-errorlogs
+          '
+      - name: Formal proofs (Alive2 SWAR + O(N) DoS gate)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          nix shell --inputs-from . nixpkgs#clang_21 nixpkgs#alive2 -c bash -euo pipefail -c '
+            tmp="${RUNNER_TEMP:-/tmp}/mmdoc-alive2"
+            mkdir -p "$tmp"
+            clang -std=gnu23 -O2 -DMMDOC_ALIVE_REF -S -emit-llvm verify/alive2/scan_kernels.c -o "$tmp/ref.ll"
+            clang -std=gnu23 -O2 -S -emit-llvm verify/alive2/scan_kernels.c -o "$tmp/swar.ll"
+            alive-tv "$tmp/ref.ll" "$tmp/swar.ll"
+          '
+          nix develop --command bash -euo pipefail -c '
+            dir="${RUNNER_TEMP:-/tmp}/mmdoc-build-dos"
+            meson setup "$dir" --buildtype=release
+            meson compile -C "$dir"
+            python3 verify/dos_check.py "$dir/src/mmdoc"
+          '
       - name: Lint
         if: matrix.os == 'ubuntu-latest'
         uses: DoozyX/clang-format-lint-action@v0.20

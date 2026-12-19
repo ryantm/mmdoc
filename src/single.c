@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 static int write_single_header(FILE *index_file, Inputs inputs,
+                               const MdDoc *toc_doc,
                                AnchorLocationArray anchor_locations,
                                bool *has_code_block) {
   if (fputs("<!doctype html>\n"
@@ -46,7 +47,11 @@ static int write_single_header(FILE *index_file, Inputs inputs,
     return -1;
 
   int toc_code =
-      mmdoc_render_toc_single(inputs.toc_path, index_file, anchor_locations);
+      toc_doc != nullptr
+          ? mmdoc_render_toc_single_from_doc(toc_doc, inputs.toc_path,
+                                             index_file, anchor_locations)
+          : mmdoc_render_toc_single(inputs.toc_path, index_file,
+                                    anchor_locations);
   if (toc_code < 0)
     return -1;
   *has_code_block = toc_code != 0;
@@ -88,35 +93,57 @@ static FILE *open_single_index(const char *out) {
   return index_file;
 }
 
-int mmdoc_single_write_from_chapters(Inputs inputs,
-                                     AnchorLocationArray anchor_locations,
-                                     const ChapterOutputs *chapters,
-                                     size_t page_count) {
-  FILE *index_file = open_single_index(inputs.out_single);
-  if (index_file == nullptr)
+int mmdoc_single_stream_open(MmdocSingleStream *stream, Inputs inputs,
+                             const MdDoc *toc_doc,
+                             AnchorLocationArray anchor_locations) {
+  *stream = (MmdocSingleStream){};
+  stream->file = open_single_index(inputs.out_single);
+  if (stream->file == nullptr)
     return -1;
-  char io_buf[65536];
-  setvbuf(index_file, io_buf, _IOFBF, sizeof(io_buf));
+  stream->io_buf = malloc(65536);
+  if (stream->io_buf != nullptr)
+    setvbuf(stream->file, stream->io_buf, _IOFBF, 65536);
 
-  bool has_code_block = false;
-  bool failed = write_single_header(index_file, inputs, anchor_locations,
-                                    &has_code_block) != 0;
-
-  for (size_t i = 0; !failed && i < page_count; i++) {
-    if (chapters[i].single_html.len > 0 &&
-        fwrite(chapters[i].single_html.data, 1, chapters[i].single_html.len,
-               index_file) != chapters[i].single_html.len) {
-      failed = true;
-      break;
-    }
-    has_code_block = has_code_block || chapters[i].has_code_block;
+  if (write_single_header(stream->file, inputs, toc_doc, anchor_locations,
+                          &stream->has_code_block) != 0) {
+    mmdoc_single_stream_abort(stream);
+    return -1;
   }
+  return 0;
+}
 
-  if (!failed && write_single_footer(index_file, has_code_block) != 0)
+int mmdoc_single_stream_write_chapter(MmdocSingleStream *stream,
+                                      const MmdocBuf *single_html,
+                                      bool has_code_block) {
+  if (stream->failed || stream->file == nullptr)
+    return -1;
+  if (single_html->len > 0 && fwrite(single_html->data, 1, single_html->len,
+                                     stream->file) != single_html->len) {
+    stream->failed = true;
+    return -1;
+  }
+  stream->has_code_block = stream->has_code_block || has_code_block;
+  return 0;
+}
+
+int mmdoc_single_stream_finish(MmdocSingleStream *stream) {
+  if (stream->file == nullptr)
+    return -1;
+  bool failed = stream->failed;
+  if (!failed && write_single_footer(stream->file, stream->has_code_block) != 0)
     failed = true;
-  if (ferror(index_file))
+  if (ferror(stream->file))
     failed = true;
-  if (fclose(index_file) != 0)
+  if (fclose(stream->file) != 0)
     failed = true;
+  free(stream->io_buf);
+  *stream = (MmdocSingleStream){};
   return failed ? -1 : 0;
+}
+
+void mmdoc_single_stream_abort(MmdocSingleStream *stream) {
+  if (stream->file != nullptr)
+    fclose(stream->file);
+  free(stream->io_buf);
+  *stream = (MmdocSingleStream){};
 }

@@ -95,6 +95,17 @@ static int collect_links(const MdDoc *doc, uint32_t root_id, Array *md_refs,
   return rc;
 }
 
+int mmdoc_refs_from_doc(Array *md_refs, const MdDoc *doc, const char *path) {
+  init_array(md_refs, 64);
+  if (collect_links(doc, 1, md_refs, path) != 0)
+    return 1;
+  if (md_refs->used == 0) {
+    fprintf(stderr, "Error %s didn't reference any anchor.\n", path);
+    return 1;
+  }
+  return 0;
+}
+
 int mmdoc_refs(Array *md_refs, char *path) {
   init_array(md_refs, 64);
   MdDoc doc;

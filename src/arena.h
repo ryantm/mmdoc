@@ -6,7 +6,7 @@ typedef struct MmdocArenaSlab {
   struct MmdocArenaSlab *next;
   size_t capacity;
   size_t used;
-  unsigned char data[];
+  _Alignas(16) unsigned char data[];
 } MmdocArenaSlab;
 
 typedef struct {

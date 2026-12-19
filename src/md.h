@@ -123,6 +123,7 @@ typedef struct {
 
   bool has_code_block;
   bool has_deflist;
+  bool meta_only;
   bool anchor_overflow;
   bool parse_error;
   char *title;
@@ -152,6 +153,11 @@ const MdExtra *md_find_extra(const MdDoc *doc, uint32_t node_id);
                                   const char *file_path, bool collect_meta);
 [[nodiscard]] int md_parse_file(MdDoc *doc, const char *file_path,
                                 bool collect_meta);
+/* Metadata-only parse for Stage A streaming builds: extracts the exact same
+ * anchors and first anchored heading title as md_parse_file(..., true) while
+ * skipping inline parsing on leaf blocks that cannot produce anchors or title.
+ */
+[[nodiscard]] int md_parse_file_meta_only(MdDoc *doc, const char *file_path);
 void md_doc_free(MdDoc *doc);
 
 #endif /* MMDOC_MD_H */

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "render.h"
+#include "fast_scan.h"
 #include "html.h"
 #include "md.h"
 #include "types.h"
@@ -79,65 +80,148 @@ static inline int buf_append_char(MmdocBuf *buf, char c) {
   return 0;
 }
 
+void chapter_outputs_free_patches(ChapterOutputs *out) {
+  free(out->html_patches);
+  out->html_patches = nullptr;
+  out->html_patches_used = 0;
+  for (size_t i = 0; i < out->md_patches_used; i++)
+    free(out->md_patches[i].chap_str);
+  free(out->md_patches);
+  out->md_patches = nullptr;
+  out->md_patches_used = 0;
+}
+
 void chapter_outputs_free(ChapterOutputs *out) {
+  chapter_outputs_free_patches(out);
   mmdoc_buf_free(&out->single_html);
-  mmdoc_buf_free(&out->multi_html);
   mmdoc_buf_free(&out->full_md);
-  mmdoc_buf_free(&out->chapter_md);
   mmdoc_buf_free(&out->search_json);
   mmdoc_buf_free(&out->warnings);
   out->has_code_block = false;
 }
 
-/* ---- Fast LUT HTML & URL escaping ---- */
+static int write_staged_flush(FILE *f, char *stage, size_t *used) {
+  if (*used > 0) {
+    if (fwrite(stage, 1, *used, f) != *used)
+      return -1;
+    *used = 0;
+  }
+  return 0;
+}
 
-static constexpr unsigned char html_esc_lut[256] = {
-    ['&'] = 1,
-    ['<'] = 2,
-    ['>'] = 3,
-    ['"'] = 4,
-};
+static int write_staged(FILE *f, char *stage, size_t stage_cap, size_t *used,
+                        const char *data, size_t len) {
+  if (len == 0)
+    return 0;
+  if (len <= stage_cap - *used) {
+    memcpy(stage + *used, data, len);
+    *used += len;
+    return 0;
+  }
+  if (write_staged_flush(f, stage, used) != 0)
+    return -1;
+  if (len >= stage_cap)
+    return fwrite(data, 1, len, f) == len ? 0 : -1;
+  memcpy(stage, data, len);
+  *used = len;
+  return 0;
+}
 
-static constexpr unsigned char html_attr_sq_lut[256] = {
-    ['&'] = 1, ['<'] = 2, ['>'] = 3, ['"'] = 4, ['\''] = 5,
-};
+#ifndef MMDOC_PATCH_STAGE_BYTES
+#define MMDOC_PATCH_STAGE_BYTES 16384
+#endif
+
+int mmdoc_write_patched_html(FILE *f, const MmdocBuf *single_html,
+                             const MmdocHtmlPatch *patches,
+                             size_t patch_count) {
+  const char *data = single_html->data != nullptr ? single_html->data : "";
+  size_t len = single_html->len;
+  if (patch_count == 0)
+    return len == 0 || fwrite(data, 1, len, f) == len ? 0 : -1;
+  char stage[MMDOC_PATCH_STAGE_BYTES];
+  size_t used = 0;
+  size_t pos = 0;
+  for (size_t i = 0; i < patch_count; i++) {
+    const MmdocHtmlPatch *pt = &patches[i];
+    if (pt->offset < pos || pt->offset > len)
+      return -1;
+    if (write_staged(f, stage, sizeof(stage), &used, data + pos,
+                     pt->offset - pos) != 0)
+      return -1;
+    if (write_staged(f, stage, sizeof(stage), &used, pt->prefix,
+                     pt->prefix_len) != 0)
+      return -1;
+    pos = pt->offset;
+  }
+  if (write_staged(f, stage, sizeof(stage), &used, data + pos, len - pos) != 0)
+    return -1;
+  return write_staged_flush(f, stage, &used);
+}
+
+int mmdoc_write_patched_md(FILE *f, const MmdocBuf *full_md,
+                           const MmdocMdPatch *patches, size_t patch_count) {
+  const char *data = full_md->data != nullptr ? full_md->data : "";
+  size_t len = full_md->len;
+  if (patch_count == 0)
+    return len == 0 || fwrite(data, 1, len, f) == len ? 0 : -1;
+  char stage[MMDOC_PATCH_STAGE_BYTES];
+  size_t used = 0;
+  size_t pos = 0;
+  for (size_t i = 0; i < patch_count; i++) {
+    const MmdocMdPatch *pt = &patches[i];
+    if (pt->offset < pos || pt->offset > len || pt->full_len > len - pt->offset)
+      return -1;
+    if (write_staged(f, stage, sizeof(stage), &used, data + pos,
+                     pt->offset - pos) != 0)
+      return -1;
+    if (write_staged(f, stage, sizeof(stage), &used, pt->chap_str,
+                     pt->chap_len) != 0)
+      return -1;
+    pos = pt->offset + pt->full_len;
+  }
+  if (write_staged(f, stage, sizeof(stage), &used, data + pos, len - pos) != 0)
+    return -1;
+  return write_staged_flush(f, stage, &used);
+}
+
+/* ---- Alive2-verified SWAR HTML & URL escaping ---- */
 
 static int buf_append_html_escaped(MmdocBuf *out, const char *s, size_t len,
                                    bool esc_sq) {
-  const unsigned char *lut = esc_sq ? html_attr_sq_lut : html_esc_lut;
-  size_t run = 0;
-  for (size_t i = 0; i < len; i++) {
-    unsigned char k = lut[(unsigned char)s[i]];
-    if (__builtin_expect(k != 0, 0)) {
-      if (i > run && buf_append(out, s + run, i - run) != 0)
+  size_t i = 0;
+  while (i < len) {
+    size_t clean = mmdoc_scan_html_clean(s + i, len - i, esc_sq);
+    if (clean > 0 && buf_append(out, s + i, clean) != 0)
+      return -1;
+    i += clean;
+    if (i >= len)
+      break;
+    switch (s[i]) {
+    case '&':
+      if (buf_append(out, "&amp;", 5) != 0)
         return -1;
-      switch (k) {
-      case 1:
-        if (buf_append(out, "&amp;", 5) != 0)
-          return -1;
-        break;
-      case 2:
-        if (buf_append(out, "&lt;", 4) != 0)
-          return -1;
-        break;
-      case 3:
-        if (buf_append(out, "&gt;", 4) != 0)
-          return -1;
-        break;
-      case 4:
-        if (buf_append(out, "&quot;", 6) != 0)
-          return -1;
-        break;
-      case 5:
-        if (buf_append(out, "&#39;", 5) != 0)
-          return -1;
-        break;
-      }
-      run = i + 1;
+      break;
+    case '<':
+      if (buf_append(out, "&lt;", 4) != 0)
+        return -1;
+      break;
+    case '>':
+      if (buf_append(out, "&gt;", 4) != 0)
+        return -1;
+      break;
+    case '"':
+      if (buf_append(out, "&quot;", 6) != 0)
+        return -1;
+      break;
+    case '\'':
+      if (buf_append(out, "&#39;", 5) != 0)
+        return -1;
+      break;
+    default:
+      break;
     }
+    i++;
   }
-  if (len > run && buf_append(out, s + run, len - run) != 0)
-    return -1;
   return 0;
 }
 
@@ -198,27 +282,27 @@ static int append_json_string(MmdocBuf *out, const char *str, size_t len) {
   if (mmdoc_buf_reserve(out, len + 2) != 0)
     return -1;
   out->data[out->len++] = '"';
-  size_t run_start = 0;
-  for (size_t i = 0; i < len; i++) {
+  size_t i = 0;
+  while (i < len) {
+    size_t clean = mmdoc_scan_json_clean(str + i, len - i);
+    if (clean > 0 && buf_append(out, str + i, clean) != 0)
+      return -1;
+    i += clean;
+    if (i >= len)
+      break;
     unsigned char c = (unsigned char)str[i];
     unsigned char esc_code = json_escape_class[c];
-    if (__builtin_expect(esc_code != 0, 0)) {
-      if (i > run_start && buf_append(out, str + run_start, i - run_start) != 0)
+    if (esc_code == 1) {
+      char u[6] = {'\\', 'u', '0', '0', hex[c >> 4], hex[c & 0x0f]};
+      if (buf_append(out, u, 6) != 0)
         return -1;
-      if (esc_code == 1) {
-        char u[6] = {'\\', 'u', '0', '0', hex[c >> 4], hex[c & 0x0f]};
-        if (buf_append(out, u, 6) != 0)
-          return -1;
-      } else {
-        char pair[2] = {'\\', (char)esc_code};
-        if (buf_append(out, pair, 2) != 0)
-          return -1;
-      }
-      run_start = i + 1;
+    } else {
+      char pair[2] = {'\\', (char)esc_code};
+      if (buf_append(out, pair, 2) != 0)
+        return -1;
     }
+    i++;
   }
-  if (len > run_start && buf_append(out, str + run_start, len - run_start) != 0)
-    return -1;
   return buf_append_char(out, '"');
 }
 
@@ -243,12 +327,6 @@ static int append_search_json(MmdocBuf *out, const char *url, const char *title,
 /* ---- Fused Single-Pass HTML + Dual-Prefix Patch + Plaintext Renderer ---- */
 
 typedef struct {
-  size_t offset;
-  const char *prefix;
-  size_t prefix_len;
-} HtmlPatch;
-
-typedef struct {
   char name[32];
   size_t len;
 } RawHtmlTag;
@@ -268,7 +346,7 @@ typedef struct {
   int balance_raw_html;
   int record_current_page_slots;
   int in_anchor;
-  HtmlPatch *patches;
+  MmdocHtmlPatch *patches;
   size_t patches_used;
   size_t patches_cap;
   size_t patches_extra_bytes;
@@ -296,7 +374,7 @@ static void html_push_patch(HtmlWriter *w, size_t offset, const char *prefix) {
     return;
   if (w->patches_used == w->patches_cap) {
     size_t nc = w->patches_cap == 0 ? 32 : w->patches_cap * 2;
-    HtmlPatch *tmp = realloc(w->patches, nc * sizeof(*tmp));
+    MmdocHtmlPatch *tmp = realloc(w->patches, nc * sizeof(*tmp));
     if (tmp == nullptr) {
       w->failed = 1;
       return;
@@ -305,7 +383,7 @@ static void html_push_patch(HtmlWriter *w, size_t offset, const char *prefix) {
     w->patches_cap = nc;
   }
   size_t len = strlen(prefix);
-  w->patches[w->patches_used++] = (HtmlPatch){offset, prefix, len};
+  w->patches[w->patches_used++] = (MmdocHtmlPatch){offset, prefix, len};
   w->patches_extra_bytes += len;
 }
 
@@ -369,9 +447,7 @@ static void html_push_raw_tag(HtmlWriter *w, const char *name, size_t len) {
   w->raw_tags_used++;
 }
 
-static void html_close_raw_tags_to(HtmlWriter *w, size_t target_depth) {
-  if (!w->balance_raw_html)
-    return;
+static void html_close_raw_tags_slow(HtmlWriter *w, size_t target_depth) {
   while (!w->failed && w->raw_tags_used > target_depth) {
     const RawHtmlTag *t = &w->raw_tags[--w->raw_tags_used];
     if (buf_append(w->html, "</", 2) != 0 ||
@@ -381,6 +457,51 @@ static void html_close_raw_tags_to(HtmlWriter *w, size_t target_depth) {
       return;
     }
   }
+}
+
+static inline void html_close_raw_tags_to(HtmlWriter *w, size_t target_depth) {
+  if (__builtin_expect(w->raw_tags_used > target_depth && w->balance_raw_html,
+                       0))
+    html_close_raw_tags_slow(w, target_depth);
+}
+
+static bool html_raw_tag_has_id_attr(const char *attrs, size_t len) {
+  size_t i = 0;
+  while (i < len) {
+    while (i < len && (isspace((unsigned char)attrs[i]) || attrs[i] == '/'))
+      i++;
+    if (i >= len)
+      break;
+    size_t ns = i;
+    while (i < len && !isspace((unsigned char)attrs[i]) && attrs[i] != '=' &&
+           attrs[i] != '/' && attrs[i] != '>')
+      i++;
+    size_t nlen = i - ns;
+    while (i < len && isspace((unsigned char)attrs[i]))
+      i++;
+    bool is_id = (nlen == 2 && (attrs[ns] == 'i' || attrs[ns] == 'I') &&
+                  (attrs[ns + 1] == 'd' || attrs[ns + 1] == 'D'));
+    if (i < len && attrs[i] == '=') {
+      if (is_id)
+        return true;
+      i++;
+      while (i < len && isspace((unsigned char)attrs[i]))
+        i++;
+      if (i < len && (attrs[i] == '"' || attrs[i] == '\'')) {
+        char q = attrs[i++];
+        while (i < len && attrs[i] != q)
+          i++;
+        if (i < len)
+          i++;
+      } else {
+        while (i < len && !isspace((unsigned char)attrs[i]) && attrs[i] != '>')
+          i++;
+      }
+    } else if (is_id) {
+      return true;
+    }
+  }
+  return false;
 }
 
 static void html_emit_raw_balanced(HtmlWriter *w, const char *p, size_t len,
@@ -485,10 +606,12 @@ static void html_emit_raw_balanced(HtmlWriter *w, const char *p, size_t len,
         ne++;
       }
       lname[llen] = '\0';
+      bool valid_delim = ne < len && (isspace((unsigned char)p[ne]) ||
+                                      p[ne] == '>' || p[ne] == '/');
       /* Find closing '>' respecting quoted attribute values */
       size_t j = ne;
       char quote = 0;
-      while (j < len) {
+      while (valid_delim && j < len) {
         if (quote != 0) {
           if (p[j] == quote)
             quote = 0;
@@ -499,7 +622,7 @@ static void html_emit_raw_balanced(HtmlWriter *w, const char *p, size_t len,
         }
         j++;
       }
-      if (j < len && p[j] == '>') {
+      if (valid_delim && j < len && p[j] == '>') {
         size_t tag_end = j + 1;
         bool self_closing = (j > ne && p[j - 1] == '/');
         bool is_nested_a = false;
@@ -515,7 +638,8 @@ static void html_emit_raw_balanced(HtmlWriter *w, const char *p, size_t len,
             }
           }
         }
-        if (html_tag_breaks_envelope(lname, llen) || is_nested_a) {
+        if (html_tag_breaks_envelope(lname, llen) || is_nested_a ||
+            html_raw_tag_has_id_attr(p + ne, j - ne)) {
           if (buf_append_html_escaped(w->html, p + i, tag_end - i, 0) != 0)
             w->failed = 1;
         } else {
@@ -1517,54 +1641,38 @@ static void md_format_url(MmdocBuf *dst, const char *url, size_t len,
 }
 
 typedef struct {
-  size_t offset;
-  size_t full_len;
-  char *chap_str;
-  size_t chap_len;
-} MdUrlPatch;
-
-typedef struct {
   const MdDoc *doc;
   MmdocBuf *out;
   MmdocBuf prefix;
   const AnchorLocation *chapter;
   AnchorLocationArray *anchors;
   AnchorLocationArray *chapters_by_source;
-  MdUrlPatch *patches;
+  MmdocMdPatch *patches;
   size_t patches_used;
   size_t patches_cap;
   int in_table_cell;
   int failed;
 } MdWriter;
 
-static const unsigned char md_esc[256] = {
-    ['\\'] = 1, ['*'] = 1, ['_'] = 1, ['`'] = 1,
-    ['['] = 1,  [']'] = 1, ['<'] = 1, ['>'] = 1,
-};
-static const unsigned char md_esc_cell[256] = {
-    ['\\'] = 1, ['*'] = 1, ['_'] = 1, ['`'] = 1, ['['] = 1,
-    [']'] = 1,  ['<'] = 1, ['>'] = 1, ['|'] = 1,
-};
-
 static void md_emit_escaped(MdWriter *w, const char *s, size_t len) {
-  const unsigned char *tbl = w->in_table_cell ? md_esc_cell : md_esc;
-  size_t run = 0;
-  for (size_t i = 0; i < len; i++) {
-    if (__builtin_expect(tbl[(unsigned char)s[i]], 0)) {
-      if (i > run && buf_append(w->out, s + run, i - run) != 0) {
-        w->failed = 1;
-        return;
-      }
-      char pair[2] = {'\\', s[i]};
-      if (buf_append(w->out, pair, 2) != 0) {
-        w->failed = 1;
-        return;
-      }
-      run = i + 1;
+  bool in_cell = w->in_table_cell != 0;
+  size_t i = 0;
+  while (i < len) {
+    size_t clean = mmdoc_scan_md_clean(s + i, len - i, in_cell);
+    if (clean > 0 && buf_append(w->out, s + i, clean) != 0) {
+      w->failed = 1;
+      return;
     }
+    i += clean;
+    if (i >= len)
+      break;
+    char pair[2] = {'\\', s[i]};
+    if (buf_append(w->out, pair, 2) != 0) {
+      w->failed = 1;
+      return;
+    }
+    i++;
   }
-  if (len > run && buf_append(w->out, s + run, len - run) != 0)
-    w->failed = 1;
 }
 
 static void md_nl(MdWriter *w) {
@@ -1594,7 +1702,7 @@ static void md_push_patch(MdWriter *w, size_t off, size_t flen, char *cstr,
                           size_t clen) {
   if (w->patches_used == w->patches_cap) {
     size_t nc = w->patches_cap == 0 ? 16 : w->patches_cap * 2;
-    MdUrlPatch *tmp = realloc(w->patches, nc * sizeof(*tmp));
+    MmdocMdPatch *tmp = realloc(w->patches, nc * sizeof(*tmp));
     if (tmp == nullptr) {
       free(cstr);
       w->failed = 1;
@@ -1603,7 +1711,7 @@ static void md_push_patch(MdWriter *w, size_t off, size_t flen, char *cstr,
     w->patches = tmp;
     w->patches_cap = nc;
   }
-  w->patches[w->patches_used++] = (MdUrlPatch){off, flen, cstr, clen};
+  w->patches[w->patches_used++] = (MmdocMdPatch){off, flen, cstr, clen};
 }
 
 typedef struct {
@@ -2163,7 +2271,10 @@ static void md_render_blocks(MdWriter *w, uint32_t parent, int tight) {
 static int render_markdown_dual(const MdDoc *doc, const AnchorLocation *chapter,
                                 AnchorLocationArray *anchors,
                                 AnchorLocationArray *chapters_by_source,
-                                MmdocBuf *full_out, MmdocBuf *chap_out) {
+                                MmdocBuf *full_out, MmdocMdPatch **out_patches,
+                                size_t *out_patches_used) {
+  *out_patches = nullptr;
+  *out_patches_used = 0;
   mmdoc_buf_init(full_out, doc->src_len + (doc->src_len >> 3) + 256);
   MdWriter mw = {
       .doc = doc,
@@ -2176,33 +2287,16 @@ static int render_markdown_dual(const MdDoc *doc, const AnchorLocation *chapter,
   if (!mw.failed && full_out->len > 0)
     buf_append_char(full_out, '\n');
 
-  if (!mw.failed && mw.patches_used > 0) {
-    mmdoc_buf_init(chap_out, full_out->len + mw.patches_used * 32);
-    size_t pos = 0;
-    for (size_t i = 0; i < mw.patches_used; i++) {
-      MdUrlPatch *pt = &mw.patches[i];
-      if (pt->offset > pos &&
-          buf_append(chap_out, full_out->data + pos, pt->offset - pos) != 0) {
-        mw.failed = 1;
-        break;
-      }
-      if (pt->chap_len > 0 &&
-          buf_append(chap_out, pt->chap_str, pt->chap_len) != 0) {
-        mw.failed = 1;
-        break;
-      }
-      pos = pt->offset + pt->full_len;
-    }
-    if (!mw.failed && pos < full_out->len &&
-        buf_append(chap_out, full_out->data + pos, full_out->len - pos) != 0)
-      mw.failed = 1;
-  }
-
-  for (size_t i = 0; i < mw.patches_used; i++)
-    free(mw.patches[i].chap_str);
-  free(mw.patches);
   mmdoc_buf_free(&mw.prefix);
-  return mw.failed ? -1 : 0;
+  if (mw.failed) {
+    for (size_t i = 0; i < mw.patches_used; i++)
+      free(mw.patches[i].chap_str);
+    free(mw.patches);
+    return -1;
+  }
+  *out_patches = mw.patches;
+  *out_patches_used = mw.patches_used;
+  return 0;
 }
 
 /* ---- Chapter renderer ---- */
@@ -2237,27 +2331,10 @@ static int render_chapter_impl(const MdDoc *doc, const AnchorLocation *chapter,
   html_render_blocks(&hw, 1, 0);
 
   if (!hw.failed && hw.patches_used > 0) {
-    mmdoc_buf_init(&out->multi_html,
-                   out->single_html.len + hw.patches_extra_bytes + 16);
-    size_t pos = 0;
-    for (size_t i = 0; i < hw.patches_used; i++) {
-      HtmlPatch *pt = &hw.patches[i];
-      if (pt->offset > pos &&
-          buf_append(&out->multi_html, out->single_html.data + pos,
-                     pt->offset - pos) != 0) {
-        hw.failed = 1;
-        break;
-      }
-      if (buf_append(&out->multi_html, pt->prefix, pt->prefix_len) != 0) {
-        hw.failed = 1;
-        break;
-      }
-      pos = pt->offset;
-    }
-    if (!hw.failed && pos < out->single_html.len &&
-        buf_append(&out->multi_html, out->single_html.data + pos,
-                   out->single_html.len - pos) != 0)
-      hw.failed = 1;
+    out->html_patches = hw.patches;
+    out->html_patches_used = hw.patches_used;
+    hw.patches = nullptr;
+    hw.patches_used = hw.patches_cap = 0;
   }
   html_writer_free_scratch(&hw);
 
@@ -2273,7 +2350,8 @@ static int render_chapter_impl(const MdDoc *doc, const AnchorLocation *chapter,
   }
 
   if (render_markdown_dual(doc, chapter, anchors, chapters_by_source,
-                           &out->full_md, &out->chapter_md) != 0) {
+                           &out->full_md, &out->md_patches,
+                           &out->md_patches_used) != 0) {
     chapter_outputs_free(out);
     return -1;
   }
@@ -2310,18 +2388,14 @@ void mmdoc_toc_html_free(MmdocTocHtml *toc) {
   toc->has_code_block = false;
 }
 
-int mmdoc_render_toc_multipage(const char *file_path,
-                               AnchorLocationArray anchor_locations,
-                               MmdocTocHtml *out_toc) {
+int mmdoc_render_toc_multipage_from_doc(const MdDoc *doc, const char *file_path,
+                                        AnchorLocationArray anchor_locations,
+                                        MmdocTocHtml *out_toc) {
   *out_toc = (MmdocTocHtml){};
-  MdDoc doc;
-  if (md_parse_file(&doc, file_path, false) != 0)
-    return -1;
-
-  out_toc->has_code_block = doc.has_code_block;
-  mmdoc_buf_init(&out_toc->html, doc.src_len * 2 + 256);
+  out_toc->has_code_block = doc->has_code_block;
+  mmdoc_buf_init(&out_toc->html, doc->src_len * 2 + 256);
   HtmlWriter hw = {
-      .doc = &doc,
+      .doc = doc,
       .html = &out_toc->html,
       .input_file_path = file_path,
       .anchors = &anchor_locations,
@@ -2335,7 +2409,6 @@ int mmdoc_render_toc_multipage(const char *file_path,
   out_toc->url_slots_used = hw.url_slots_used;
   hw.url_slots = nullptr;
   html_writer_free_scratch(&hw);
-  md_doc_free(&doc);
 
   if (hw.failed) {
     mmdoc_toc_html_free(out_toc);
@@ -2344,19 +2417,29 @@ int mmdoc_render_toc_multipage(const char *file_path,
   return 0;
 }
 
-static int render_to_buf_impl(const char *file_path, render_type type,
-                              AnchorLocationArray anchor_locations,
-                              const char *multipage_url, MmdocBuf *out_html,
-                              int balance_raw_html) {
-  *out_html = (MmdocBuf){};
+int mmdoc_render_toc_multipage(const char *file_path,
+                               AnchorLocationArray anchor_locations,
+                               MmdocTocHtml *out_toc) {
+  *out_toc = (MmdocTocHtml){};
   MdDoc doc;
   if (md_parse_file(&doc, file_path, false) != 0)
     return -1;
+  int rc = mmdoc_render_toc_multipage_from_doc(&doc, file_path,
+                                               anchor_locations, out_toc);
+  md_doc_free(&doc);
+  return rc;
+}
 
-  bool has_code = doc.has_code_block;
-  mmdoc_buf_init(out_html, doc.src_len * 2 + 256);
+static int render_doc_to_buf_impl(const MdDoc *doc, const char *file_path,
+                                  render_type type,
+                                  AnchorLocationArray anchor_locations,
+                                  const char *multipage_url, MmdocBuf *out_html,
+                                  int balance_raw_html) {
+  *out_html = (MmdocBuf){};
+  bool has_code = doc->has_code_block;
+  mmdoc_buf_init(out_html, doc->src_len * 2 + 256);
   HtmlWriter hw = {
-      .doc = &doc,
+      .doc = doc,
       .html = out_html,
       .input_file_path = file_path,
       .anchors = &anchor_locations,
@@ -2371,13 +2454,26 @@ static int render_to_buf_impl(const char *file_path, render_type type,
   };
   html_render_blocks(&hw, 1, 0);
   html_writer_free_scratch(&hw);
-  md_doc_free(&doc);
 
   if (hw.failed) {
     mmdoc_buf_free(out_html);
     return -1;
   }
   return has_code;
+}
+
+static int render_to_buf_impl(const char *file_path, render_type type,
+                              AnchorLocationArray anchor_locations,
+                              const char *multipage_url, MmdocBuf *out_html,
+                              int balance_raw_html) {
+  *out_html = (MmdocBuf){};
+  MdDoc doc;
+  if (md_parse_file(&doc, file_path, false) != 0)
+    return -1;
+  int rc = render_doc_to_buf_impl(&doc, file_path, type, anchor_locations,
+                                  multipage_url, out_html, balance_raw_html);
+  md_doc_free(&doc);
+  return rc;
 }
 
 int mmdoc_render_to_buf(const char *file_path, render_type type,
@@ -2393,6 +2489,21 @@ int mmdoc_render_part(const char *file_path, FILE *output_file,
   MmdocBuf html;
   int has_code = mmdoc_render_to_buf(file_path, type, anchor_locations,
                                      multipage_url, &html);
+  if (has_code < 0)
+    return -1;
+  bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
+                                              output_file) != html.len) ||
+                      ferror(output_file) != 0;
+  mmdoc_buf_free(&html);
+  return write_failed ? -1 : has_code;
+}
+
+int mmdoc_render_toc_single_from_doc(const MdDoc *doc, const char *file_path,
+                                     FILE *output_file,
+                                     AnchorLocationArray anchor_locations) {
+  MmdocBuf html;
+  int has_code = render_doc_to_buf_impl(doc, file_path, RENDER_TYPE_SINGLE,
+                                        anchor_locations, "", &html, 1);
   if (has_code < 0)
     return -1;
   bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
