@@ -1,5 +1,5 @@
 project('mmdoc', 'c',
-  version : '1.0.1',
+  version : '1.1.0',
   license : 'CC0-1.0',
   default_options : ['c_std=gnu23', 'warning_level=2'],
 )
