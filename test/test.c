@@ -357,9 +357,8 @@ int test_copy_nested_image() {
 int test_zero_capacity_arrays() {
   Array array;
   init_array(&array, 0);
-  insert_array(&array, "value");
-  if (array.used != 1 || array.size != 1 ||
-      strcmp(array.array[0], "value") != 0) {
+  if (insert_array(&array, "value") != 0 || array.used != 1 ||
+      array.size != 1 || strcmp(array.array[0], "value") != 0) {
     printf("zero-capacity string array test failed\n");
     free_array(&array);
     return 1;
@@ -907,7 +906,7 @@ int test_reject_overlong_ids() {
   free_array(&refs);
 
   char anchor_path[] = "/tmp/mmdoc-anchor-XXXXXX.html";
-  if (write_overlong_id(anchor_path, "{#", "}") != 0)
+  if (write_overlong_id(anchor_path, "# Heading {#", "}\n") != 0)
     return 1;
 
   MdDoc doc;
@@ -916,7 +915,17 @@ int test_reject_overlong_ids() {
     md_doc_free(&doc);
   unlink(anchor_path);
 
-  if (refs_result == 0 || anchors_result == 0) {
+  char span_path[] = "/tmp/mmdoc-span-XXXXXX.html";
+  if (write_overlong_id(span_path, "[text]{#", "}\n") != 0)
+    return 1;
+
+  MdDoc span_doc;
+  int span_result = md_parse_file(&span_doc, span_path, true);
+  if (span_result == 0)
+    md_doc_free(&span_doc);
+  unlink(span_path);
+
+  if (refs_result == 0 || anchors_result == 0 || span_result == 0) {
     printf("overlong anchor rejection test failed\n");
     return 1;
   }
@@ -1599,6 +1608,537 @@ static int test_gfm_table_spec(void) {
   return f ? 1 : 0;
 }
 
+static int test_parser_depth_and_deflist_nesting(void) {
+  int f = 0;
+
+  /* MC-1: Deeply nested blockquotes (>32) must not silently drop inner text. */
+  char deep_bq[256];
+  size_t pos = 0;
+  for (int i = 0; i < 40; i++) {
+    deep_bq[pos++] = '>';
+    deep_bq[pos++] = ' ';
+  }
+  const char *marker = "DEEP_PAYLOAD\n";
+  memcpy(deep_bq + pos, marker, strlen(marker) + 1);
+  pos += strlen(marker);
+  MdDoc bq_doc;
+  if (md_parse_buffer(&bq_doc, deep_bq, pos, "deep-bq.md", false) != 0) {
+    printf("deep blockquote parse failed\n");
+    return 1;
+  }
+  AnchorLocationArray empty_a = {};
+  AnchorLocation ch = {.file_path = "deep-bq.md",
+                       .anchor = "#x",
+                       .title = "x",
+                       .multipage_url = "./",
+                       .multipage_base_href = ""};
+  MmdocBuf plain = {};
+  ChapterOutputs out = {};
+  mmdoc_buf_init(&plain, 256);
+  if (mmdoc_render_chapter_from_mddoc(&bq_doc, &ch, &empty_a, &empty_a, &plain,
+                                      &out) != 0 ||
+      out.single_html.data == nullptr ||
+      strstr(out.single_html.data, "DEEP_PAYLOAD") == nullptr) {
+    printf("deep blockquote dropped inner payload\n");
+    f++;
+  }
+  chapter_outputs_free(&out);
+  md_doc_free(&bq_doc);
+
+  /* MC-3: Definition lists nested past depth 16 still group into <dl>. */
+  char deep_dl[512];
+  pos = 0;
+  for (int i = 0; i < 20; i++) {
+    deep_dl[pos++] = '>';
+    deep_dl[pos++] = ' ';
+  }
+  const char *term = "TermX\n";
+  memcpy(deep_dl + pos, term, strlen(term));
+  pos += strlen(term);
+  for (int i = 0; i < 20; i++) {
+    deep_dl[pos++] = '>';
+    deep_dl[pos++] = ' ';
+  }
+  deep_dl[pos++] = '\n';
+  for (int i = 0; i < 20; i++) {
+    deep_dl[pos++] = '>';
+    deep_dl[pos++] = ' ';
+  }
+  const char *defn = ": DefY\n";
+  memcpy(deep_dl + pos, defn, strlen(defn) + 1);
+  pos += strlen(defn);
+  MdDoc dl_doc;
+  if (md_parse_buffer(&dl_doc, deep_dl, pos, "deep-dl.md", false) != 0) {
+    printf("deep deflist parse failed\n");
+    mmdoc_buf_free(&plain);
+    return 1;
+  }
+  plain.len = 0;
+  if (mmdoc_render_chapter_from_mddoc(&dl_doc, &ch, &empty_a, &empty_a, &plain,
+                                      &out) != 0 ||
+      out.single_html.data == nullptr ||
+      strstr(out.single_html.data, "<dl>") == nullptr ||
+      strstr(out.single_html.data, "<dt>\n<p>TermX</p>\n</dt>") == nullptr ||
+      strstr(out.single_html.data, "<dd>\n<p>DefY</p>\n</dd>") == nullptr) {
+    printf("deep deflist (>16) failed to group into <dl>\n");
+    f++;
+  }
+  chapter_outputs_free(&out);
+  md_doc_free(&dl_doc);
+
+  /* CR-D-15: Deep inline nesting must not overflow the C stack in parser,
+   * title extraction, ref collection, or HTML/Markdown renderers. */
+  size_t depth = 6000;
+  size_t em_len = 2 + depth * 2 + 24 + 1;
+  char *deep_em = malloc(em_len + 1);
+  if (deep_em == nullptr) {
+    mmdoc_buf_free(&plain);
+    return 1;
+  }
+  size_t p = 0;
+  deep_em[p++] = '#';
+  deep_em[p++] = ' ';
+  for (size_t i = 0; i < depth; i++)
+    deep_em[p++] = '*';
+  const char *inner = "[x](#a)";
+  memcpy(deep_em + p, inner, strlen(inner));
+  p += strlen(inner);
+  for (size_t i = 0; i < depth; i++)
+    deep_em[p++] = '*';
+  const char *tail = " {#deep}\n";
+  memcpy(deep_em + p, tail, strlen(tail));
+  p += strlen(tail);
+  deep_em[p] = '\0';
+
+  MdDoc em_doc;
+  if (md_parse_buffer(&em_doc, deep_em, p, "deep-em.md", true) != 0 ||
+      strcmp(em_doc.title, "x") != 0) {
+    printf("deep inline nesting parse/title failed\n");
+    f++;
+  } else {
+    plain.len = 0;
+    if (mmdoc_render_chapter_from_mddoc(&em_doc, &ch, &empty_a, &empty_a,
+                                        &plain, &out) != 0 ||
+        out.single_html.data == nullptr ||
+        strstr(out.single_html.data, "href=\"#a\"") == nullptr) {
+      printf("deep inline nesting render failed\n");
+      f++;
+    }
+    chapter_outputs_free(&out);
+    md_doc_free(&em_doc);
+  }
+  free(deep_em);
+  mmdoc_buf_free(&plain);
+
+  if (f == 0)
+    printf("parser depth and deflist nesting test passed\n");
+  return f ? 1 : 0;
+}
+
+static int test_parser_prose_braces_and_bounds(void) {
+  int f = 0;
+
+  /* MC-7: Plain prose {#id} and long {#...} are not anchors. */
+  char long_prose[1200];
+  size_t p = 0;
+  const char *hdr = "CSS {color: #fff} and prose {#not-an-anchor} and {#";
+  memcpy(long_prose + p, hdr, strlen(hdr));
+  p += strlen(hdr);
+  for (int i = 0; i < 1050; i++)
+    long_prose[p++] = 'z';
+  long_prose[p++] = '}';
+  long_prose[p++] = '\n';
+  long_prose[p] = '\0';
+
+  MdDoc doc;
+  if (md_parse_buffer(&doc, long_prose, p, "prose.md", true) != 0) {
+    printf("prose brace text unexpectedly failed to parse\n");
+    return 1;
+  }
+  if (doc.anchors.used != 0) {
+    printf("prose brace text falsely recorded %zu anchors\n", doc.anchors.used);
+    f++;
+  }
+
+  /* CR-D-12: md_find_extra bounds and post-free safety. */
+  if (md_find_extra(nullptr, 0) != nullptr ||
+      md_find_extra(&doc, doc.nodes_len) != nullptr ||
+      md_find_extra(&doc, UINT32_MAX) != nullptr) {
+    printf("md_find_extra failed bounds checks\n");
+    f++;
+  }
+  md_doc_free(&doc);
+  if (md_find_extra(&doc, 0) != nullptr) {
+    printf("md_find_extra failed post-free check\n");
+    f++;
+  }
+
+  if (f == 0)
+    printf("parser prose braces and bounds test passed\n");
+  return f ? 1 : 0;
+}
+
+static int test_parser_inline_spec_regressions(void) {
+  int f = 0;
+
+  /* CR-3 (1): [text [link](#sec)]{#id} must still create span after inner link.
+   */
+  f += assert_md_html_eq("span-containing-link",
+                         "[See [link](#sec)]{#my-span}\n",
+                         "<p><span id='my-span'>See "
+                         "<a href=\"#sec\">link</a></span></p>\n");
+
+  /* CR-3 (2): Autolink inside link label must prevent nested <a>. */
+  f += assert_md_html_eq(
+      "autolink-in-link", "[foo <https://example.com>](https://other.com)\n",
+      "<p>[foo <a href=\"https://example.com\">https://example.com</a>]"
+      "(https://other.com)</p>\n");
+
+  /* CR-3 (3): 65536 '*' run must not wrap uint16_t count to 0. */
+  {
+    size_t stars = 65536;
+    size_t len = stars * 2 + 2;
+    char *buf = malloc(len + 1);
+    if (buf == nullptr)
+      return 1;
+    memset(buf, '*', stars);
+    buf[stars] = 'x';
+    memset(buf + stars + 1, '*', stars);
+    buf[stars * 2 + 1] = '\n';
+    buf[len] = '\0';
+    MdDoc doc;
+    if (md_parse_buffer(&doc, buf, len, "stars64k.md", false) != 0) {
+      printf("64k stars parse failed\n");
+      f++;
+    } else {
+      AnchorLocationArray empty_a = {};
+      AnchorLocation ch = {.file_path = "stars64k.md",
+                           .anchor = "#x",
+                           .title = "x",
+                           .multipage_url = "./",
+                           .multipage_base_href = ""};
+      MmdocBuf plain = {};
+      ChapterOutputs out = {};
+      mmdoc_buf_init(&plain, 256);
+      if (mmdoc_render_chapter_from_mddoc(&doc, &ch, &empty_a, &empty_a, &plain,
+                                          &out) != 0 ||
+          out.single_html.data == nullptr ||
+          strstr(out.single_html.data, "<strong>") == nullptr) {
+        printf("64k stars lost emphasis due to count truncation\n");
+        f++;
+      }
+      chapter_outputs_free(&out);
+      mmdoc_buf_free(&plain);
+      md_doc_free(&doc);
+    }
+    free(buf);
+  }
+
+  /* CR-3 (4): Unescaped '(' in (...) title and '\\\n' in <...> dest rejected.
+   */
+  f += assert_md_html_eq("unescaped-paren-in-title", "[a](/url (foo (bar)))\n",
+                         "<p>[a](/url (foo (bar)))</p>\n");
+  f += assert_md_html_eq("escaped-nl-in-angle-dest", "[a](<foo\\\nbar>)\n",
+                         "<p>[a](&lt;foo<br />\nbar&gt;)</p>\n");
+
+  /* CR-3 (5): Invalid second bracket must not cancel valid shortcut ref. */
+  f += assert_md_html_eq("shortcut-ref-blank-second",
+                         "[foo]: /url\n\n[foo][ ]\n",
+                         "<p><a href=\"/url\">foo</a>[ ]</p>\n");
+  {
+    char big_ref[1100];
+    size_t p = 0;
+    const char *pre = "[foo]: /url\n\n[foo][";
+    memcpy(big_ref + p, pre, strlen(pre));
+    p += strlen(pre);
+    for (int i = 0; i < 1001; i++)
+      big_ref[p++] = 'a';
+    big_ref[p++] = ']';
+    big_ref[p++] = '\n';
+    big_ref[p] = '\0';
+    MdDoc doc;
+    if (md_parse_buffer(&doc, big_ref, p, "big-ref.md", false) != 0) {
+      f++;
+    } else {
+      AnchorLocationArray empty_a = {};
+      AnchorLocation ch = {.file_path = "big-ref.md",
+                           .anchor = "#x",
+                           .title = "x",
+                           .multipage_url = "./",
+                           .multipage_base_href = ""};
+      MmdocBuf plain = {};
+      ChapterOutputs out = {};
+      mmdoc_buf_init(&plain, 256);
+      if (mmdoc_render_chapter_from_mddoc(&doc, &ch, &empty_a, &empty_a, &plain,
+                                          &out) != 0 ||
+          out.single_html.data == nullptr ||
+          strstr(out.single_html.data, "<a href=\"/url\">foo</a>") == nullptr) {
+        printf("overlong second ref bracket broke shortcut ref\n");
+        f++;
+      }
+      chapter_outputs_free(&out);
+      mmdoc_buf_free(&plain);
+      md_doc_free(&doc);
+    }
+  }
+
+  /* CR-3 (6): HTML declaration requires whitespace after tag name. */
+  f += assert_md_html_eq("decl-requires-ws", "<!a[link](/url)>\n",
+                         "<p>&lt;!a<a href=\"/url\">link</a>&gt;</p>\n");
+
+  if (f == 0)
+    printf("parser inline spec regressions test passed\n");
+  return f ? 1 : 0;
+}
+
+static int test_site_html_raw_balance_and_ids(void) {
+  int f = 0;
+
+  /* HTML MC-1 (D-1): Unbalanced raw HTML must not break out of <nav>/<main>. */
+  {
+    char root[] = "/tmp/mmdoc-raw-balance-XXXXXX";
+    if (mkdtemp(root) == nullptr)
+      return 1;
+    char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+    char ch1_path[PATH_MAX], ch2_path[PATH_MAX];
+    char single_out[PATH_MAX], multi_out[PATH_MAX];
+    snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+    snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+    snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+    snprintf(ch1_path, sizeof(ch1_path), "%s/ch1.md", src_dir);
+    snprintf(ch2_path, sizeof(ch2_path), "%s/ch2.md", src_dir);
+    snprintf(single_out, sizeof(single_out), "%s/single/index.html", out_dir);
+    snprintf(multi_out, sizeof(multi_out), "%s/multi/index.html", out_dir);
+
+    if (mkdir_p(src_dir) != 0 ||
+        write_text_file(toc_path,
+                        "* [Ch1](#ch1)\n\n</nav>\n\n* [Ch2](#ch2)\n") != 0 ||
+        write_text_file(ch1_path,
+                        "# Ch1 {#ch1}\n\n</main>\n</div>\n</section>\n\n"
+                        "Inline <b>unclosed\n") != 0 ||
+        write_text_file(ch2_path, "# Ch2 {#ch2}\n\nSecond chapter.\n") != 0) {
+      rm_rf(root);
+      return 1;
+    }
+
+    int rc = run_mmdoc_build("RawBalance", src_dir, out_dir);
+    int ok = rc == 0 && file_contains(single_out, "&lt;/nav&gt;") &&
+             file_contains(single_out, "&lt;/main&gt;") &&
+             file_contains(single_out, "<b>unclosed</b>") &&
+             file_contains(multi_out, "&lt;/nav&gt;") &&
+             file_contains(multi_out, "&lt;/main&gt;") &&
+             file_contains(multi_out, "<b>unclosed</b>");
+    rm_rf(root);
+    if (!ok) {
+      printf("raw HTML balance test failed\n");
+      f++;
+    }
+  }
+
+  /* HTML MC-1 (D-3): Duplicate IDs and reserved template IDs must fail build.
+   */
+  const char *bad_cases[][3] = {
+      {"* [A](#sidebar)\n", "# A {#sidebar}\n", nullptr},
+      {"* [A](#a)\n\n[X]{#main}\n", "# A {#a}\n", nullptr},
+      {"* [A](#a)\n* [B](#b)\n", "# A {#a}\n\n[x]{#dup}\n",
+       "# B {#b}\n\n[y]{#dup}\n"},
+      {"* [A](#a)\n", "# A {#a}\n\n## X {#same}\n\n[y]{#same}\n", nullptr},
+  };
+  for (size_t i = 0; i < sizeof(bad_cases) / sizeof(bad_cases[0]); i++) {
+    char root[] = "/tmp/mmdoc-bad-id-XXXXXX";
+    if (mkdtemp(root) == nullptr)
+      return 1;
+    char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+    char a_path[PATH_MAX], b_path[PATH_MAX];
+    snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+    snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+    snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+    snprintf(a_path, sizeof(a_path), "%s/a.md", src_dir);
+    snprintf(b_path, sizeof(b_path), "%s/b.md", src_dir);
+    if (mkdir_p(src_dir) != 0 ||
+        write_text_file(toc_path, bad_cases[i][0]) != 0 ||
+        write_text_file(a_path, bad_cases[i][1]) != 0 ||
+        (bad_cases[i][2] != nullptr &&
+         write_text_file(b_path, bad_cases[i][2]) != 0)) {
+      rm_rf(root);
+      return 1;
+    }
+    int rc = run_mmdoc_build("BadId", src_dir, out_dir);
+    rm_rf(root);
+    if (rc == 0) {
+      printf("duplicate/reserved ID case %zu unexpectedly succeeded\n", i);
+      f++;
+    }
+  }
+
+  if (f == 0)
+    printf("site HTML raw balance and ID validation test passed\n");
+  return f ? 1 : 0;
+}
+
+static int test_site_toc_sentinel_and_dotted_paths(void) {
+  int f = 0;
+
+  /* HTML MC-2: Literal __MMDOC_CURRENT_PAGE_URL__ must survive multi-page TOC.
+   */
+  {
+    char root[] = "/tmp/mmdoc-toc-sentinel-XXXXXX";
+    if (mkdtemp(root) == nullptr)
+      return 1;
+    char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+    char f1[PATH_MAX], f2[PATH_MAX], out1[PATH_MAX], out2[PATH_MAX];
+    snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+    snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+    snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+    snprintf(f1, sizeof(f1), "%s/first.md", src_dir);
+    snprintf(f2, sizeof(f2), "%s/second.md", src_dir);
+    snprintf(out1, sizeof(out1), "%s/multi/index.html", out_dir);
+    snprintf(out2, sizeof(out2), "%s/multi/second/index.html", out_dir);
+
+    if (mkdir_p(src_dir) != 0 ||
+        write_text_file(
+            toc_path,
+            "# Contents {#contents}\n\n"
+            "Token `__MMDOC_CURRENT_PAGE_URL__` and "
+            "[Spec](https://example.com/__MMDOC_CURRENT_PAGE_URL__)\n\n"
+            "* [](#first)\n* [](#second)\n") != 0 ||
+        write_text_file(f1, "# First {#first}\n") != 0 ||
+        write_text_file(
+            f2, "# About `__MMDOC_CURRENT_PAGE_URL__` {#second}\n") != 0) {
+      rm_rf(root);
+      return 1;
+    }
+    int rc = run_mmdoc_build("Sentinel", src_dir, out_dir);
+    int ok =
+        rc == 0 &&
+        file_contains(out1, "<h1 id='contents'><a href='./#contents'>") &&
+        file_contains(out2, "<h1 id='contents'><a href='second/#contents'>") &&
+        file_contains(out1, "<code>__MMDOC_CURRENT_PAGE_URL__</code>") &&
+        file_contains(out2, "<code>__MMDOC_CURRENT_PAGE_URL__</code>") &&
+        file_contains(
+            out1, "href=\"https://example.com/__MMDOC_CURRENT_PAGE_URL__\"") &&
+        file_contains(
+            out2, "href=\"https://example.com/__MMDOC_CURRENT_PAGE_URL__\"") &&
+        file_contains(out1, ">About __MMDOC_CURRENT_PAGE_URL__</a>") &&
+        file_contains(out2, ">About __MMDOC_CURRENT_PAGE_URL__</a>");
+    rm_rf(root);
+    if (!ok) {
+      printf("TOC sentinel preservation test failed\n");
+      f++;
+    }
+  }
+
+  /* HTML MC-3: Dotted source filenames (guide.md / guide.extra.md, v1.0.md /
+   * v1.1.md) must produce distinct pages without dropping chapters. */
+  {
+    char root[] = "/tmp/mmdoc-dotted-paths-XXXXXX";
+    if (mkdtemp(root) == nullptr)
+      return 1;
+    char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+    char intro[PATH_MAX], g1[PATH_MAX], g2[PATH_MAX], v10[PATH_MAX],
+        v11[PATH_MAX];
+    char out_single[PATH_MAX], out_g1[PATH_MAX], out_g2[PATH_MAX],
+        out_v10[PATH_MAX], out_v11[PATH_MAX];
+    snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+    snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+    snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+    snprintf(intro, sizeof(intro), "%s/intro.md", src_dir);
+    snprintf(g1, sizeof(g1), "%s/guide.md", src_dir);
+    snprintf(g2, sizeof(g2), "%s/guide.extra.md", src_dir);
+    snprintf(v10, sizeof(v10), "%s/v1.0.md", src_dir);
+    snprintf(v11, sizeof(v11), "%s/v1.1.md", src_dir);
+    snprintf(out_single, sizeof(out_single), "%s/single/index.html", out_dir);
+    snprintf(out_g1, sizeof(out_g1), "%s/multi/guide/index.html", out_dir);
+    snprintf(out_g2, sizeof(out_g2), "%s/multi/guide.extra/index.html",
+             out_dir);
+    snprintf(out_v10, sizeof(out_v10), "%s/multi/v1.0/index.html", out_dir);
+    snprintf(out_v11, sizeof(out_v11), "%s/multi/v1.1/index.html", out_dir);
+
+    if (mkdir_p(src_dir) != 0 ||
+        write_text_file(toc_path, "* [](#intro)\n* [](#g1)\n* [](#g2)\n"
+                                  "* [](#v10)\n* [](#v11)\n") != 0 ||
+        write_text_file(intro, "# Intro {#intro}\n") != 0 ||
+        write_text_file(g1, "# Guide {#g1}\n") != 0 ||
+        write_text_file(g2, "# Extra Guide {#g2}\n") != 0 ||
+        write_text_file(v10, "# Version 1.0 {#v10}\n") != 0 ||
+        write_text_file(v11, "# Version 1.1 {#v11}\n") != 0) {
+      rm_rf(root);
+      return 1;
+    }
+    int rc = run_mmdoc_build("Dotted", src_dir, out_dir);
+    int ok = rc == 0 && file_contains(out_single, "id='g1'") &&
+             file_contains(out_single, "id='g2'") &&
+             file_contains(out_single, "id='v10'") &&
+             file_contains(out_single, "id='v11'") &&
+             file_contains(out_g1, "id='g1'") &&
+             file_contains(out_g2, "id='g2'") &&
+             file_contains(out_v10, "id='v10'") &&
+             file_contains(out_v11, "id='v11'");
+    rm_rf(root);
+    if (!ok) {
+      printf("dotted source filenames test failed\n");
+      f++;
+    }
+  }
+
+  if (f == 0)
+    printf("site TOC sentinel and dotted paths test passed\n");
+  return f ? 1 : 0;
+}
+
+static int test_site_heading_anchor_no_nested_links(void) {
+  char root[] = "/tmp/mmdoc-heading-links-XXXXXX";
+  if (mkdtemp(root) == nullptr)
+    return 1;
+  char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+  char page_path[PATH_MAX], single_out[PATH_MAX], multi_out[PATH_MAX];
+  snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+  snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+  snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+  snprintf(page_path, sizeof(page_path), "%s/page.md", src_dir);
+  snprintf(single_out, sizeof(single_out), "%s/single/index.html", out_dir);
+  snprintf(multi_out, sizeof(multi_out), "%s/multi/index.html", out_dir);
+
+  if (mkdir_p(src_dir) != 0 ||
+      write_text_file(toc_path, "* [Page](#page)\n") != 0 ||
+      write_text_file(page_path,
+                      "# Page {#page}\n\n"
+                      "## See [Docs](https://example.com) {#sec-link}\n\n"
+                      "## Visit <https://example.org> {#sec-auto}\n\n"
+                      "## Plain Heading {#sec-plain}\n") != 0) {
+    rm_rf(root);
+    return 1;
+  }
+
+  int rc = run_mmdoc_build("HeadingLinks", src_dir, out_dir);
+  int ok =
+      rc == 0 &&
+      /* Anchored headings with links use sibling heading-anchor (no nested <a>)
+       */
+      file_contains(single_out, "<h2 id='sec-link'>") &&
+      !file_contains(single_out, "<h2 id='sec-link'><a ") &&
+      file_contains(single_out, "See <a href=\"https://example.com\">Docs</a> "
+                                "<a class='heading-anchor' href='#sec-link'") &&
+      file_contains(multi_out,
+                    "See <a href=\"https://example.com\">Docs</a> "
+                    "<a class='heading-anchor' href='./#sec-link'") &&
+      file_contains(single_out, "<h2 id='sec-auto'>") &&
+      !file_contains(single_out, "<h2 id='sec-auto'><a ") &&
+      file_contains(
+          single_out,
+          "Visit <a href=\"https://example.org\">https://example.org</a> "
+          "<a class='heading-anchor' href='#sec-auto'") &&
+      /* Plain anchored heading still wraps text directly in <a> */
+      file_contains(single_out, "<h2 id='sec-plain'><a href='#sec-plain'>");
+  rm_rf(root);
+  if (!ok) {
+    printf("heading anchor nested link test failed\n");
+    return 1;
+  }
+  printf("heading anchor nested link test passed\n");
+  return 0;
+}
+
 int main(void) {
   int num_failed = 0;
   int num_tests = 0;
@@ -1681,6 +2221,18 @@ int main(void) {
   num_failed += test_markdown_engine_fuzz_spec_regressions();
   num_tests++;
   num_failed += test_gfm_table_spec();
+  num_tests++;
+  num_failed += test_parser_depth_and_deflist_nesting();
+  num_tests++;
+  num_failed += test_parser_prose_braces_and_bounds();
+  num_tests++;
+  num_failed += test_parser_inline_spec_regressions();
+  num_tests++;
+  num_failed += test_site_html_raw_balance_and_ids();
+  num_tests++;
+  num_failed += test_site_toc_sentinel_and_dotted_paths();
+  num_tests++;
+  num_failed += test_site_heading_anchor_no_nested_links();
   num_tests++;
 
   printf("%d of %d tests passed.", num_tests - num_failed, num_tests);

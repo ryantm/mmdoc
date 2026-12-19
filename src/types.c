@@ -180,25 +180,26 @@ void init_array(Array *a, size_t initialSize) {
   a->size = a->array != nullptr ? initialSize : 0;
 }
 
-void insert_array(Array *a, char *element) {
+int insert_array(Array *a, char *element) {
   if (a->used == a->size) {
     size_t next_size = 1;
     if (a->size != 0 && ckd_mul(&next_size, a->size, 2))
-      return;
+      return -1;
     size_t bytes = 0;
     if (ckd_mul(&bytes, next_size, sizeof(*a->array)))
-      return;
+      return -1;
     char **next = realloc(a->array, bytes);
     if (next == nullptr)
-      return;
+      return -1;
     a->array = next;
     a->size = next_size;
   }
   char *copy = strdup(element);
   if (copy == nullptr)
-    return;
+    return -1;
   a->array[a->used] = copy;
   a->used++;
+  return 0;
 }
 
 void free_array(Array *a) {
@@ -210,9 +211,9 @@ void free_array(Array *a) {
 }
 
 static const char *page_dedup_key(const AnchorLocation *loc) {
-  if (loc->multipage_output_file_path != nullptr)
-    return loc->multipage_output_file_path;
-  return loc->file_path;
+  if (loc->file_path != nullptr)
+    return loc->file_path;
+  return loc->multipage_output_file_path;
 }
 
 size_t mmdoc_collect_unique_page_indices(AnchorLocationArray toc_locations,

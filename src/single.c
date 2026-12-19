@@ -45,8 +45,8 @@ static int write_single_header(FILE *index_file, Inputs inputs,
             index_file) == EOF)
     return -1;
 
-  int toc_code = mmdoc_render_part(inputs.toc_path, index_file,
-                                   RENDER_TYPE_SINGLE, anchor_locations, "");
+  int toc_code =
+      mmdoc_render_toc_single(inputs.toc_path, index_file, anchor_locations);
   if (toc_code < 0)
     return -1;
   *has_code_block = toc_code != 0;

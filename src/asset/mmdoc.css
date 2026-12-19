@@ -648,7 +648,8 @@ main :is(h1, h2, h3, h4, h5, h6) a:hover {
   color: var(--accent);
 }
 
-main :is(h2, h3, h4, h5, h6) > a[href]::after {
+main :is(h2, h3, h4, h5, h6) > a[href]:only-child::after,
+main :is(h2, h3, h4, h5, h6) > a.heading-anchor::after {
   content: " #" / "";
   color: var(--muted);
   font-weight: 400;
@@ -656,8 +657,10 @@ main :is(h2, h3, h4, h5, h6) > a[href]::after {
   transition: opacity 120ms ease, color 120ms ease;
 }
 
-main :is(h2, h3, h4, h5, h6) > a[href]:hover::after,
-main :is(h2, h3, h4, h5, h6) > a[href]:focus-visible::after {
+main :is(h2, h3, h4, h5, h6) > a[href]:only-child:hover::after,
+main :is(h2, h3, h4, h5, h6) > a[href]:only-child:focus-visible::after,
+main :is(h2, h3, h4, h5, h6) > a.heading-anchor:hover::after,
+main :is(h2, h3, h4, h5, h6) > a.heading-anchor:focus-visible::after {
   color: var(--accent);
   opacity: 0.8;
 }

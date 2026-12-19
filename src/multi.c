@@ -11,68 +11,25 @@
 #include <string.h>
 #include <unistd.h>
 
-static const char toc_current_page_url[] = "__MMDOC_CURRENT_PAGE_URL__";
-
-typedef struct {
-  const char **parts;
-  size_t *lens;
-  size_t count;
-} TocChunks;
-
-static int split_toc_chunks(const char *toc_html, TocChunks *chunks) {
-  *chunks = (TocChunks){};
-  if (toc_html == nullptr)
-    toc_html = "";
-
-  size_t placeholder_len = strlen(toc_current_page_url);
-  size_t count = 1;
-  const char *p = toc_html;
-  while ((p = strstr(p, toc_current_page_url)) != nullptr) {
-    count++;
-    p += placeholder_len;
-  }
-
-  chunks->parts = malloc(count * sizeof(*chunks->parts));
-  chunks->lens = malloc(count * sizeof(*chunks->lens));
-  if (chunks->parts == nullptr || chunks->lens == nullptr) {
-    free(chunks->parts);
-    free(chunks->lens);
-    *chunks = (TocChunks){};
-    return -1;
-  }
-
-  size_t idx = 0;
-  const char *pos = toc_html;
-  const char *hit;
-  while ((hit = strstr(pos, toc_current_page_url)) != nullptr) {
-    chunks->parts[idx] = pos;
-    chunks->lens[idx] = (size_t)(hit - pos);
-    idx++;
-    pos = hit + placeholder_len;
-  }
-  chunks->parts[idx] = pos;
-  chunks->lens[idx] = strlen(pos);
-  chunks->count = idx + 1;
-  return 0;
-}
-
-static void free_toc_chunks(TocChunks *chunks) {
-  free(chunks->parts);
-  free(chunks->lens);
-  *chunks = (TocChunks){};
-}
-
-static int write_toc_chunks(FILE *page_file, const TocChunks *chunks,
-                            const char *multipage_url) {
+static int write_toc_with_url(FILE *page_file, const MmdocTocHtml *toc,
+                              const char *multipage_url) {
+  const char *data = toc->html.data != nullptr ? toc->html.data : "";
+  size_t len = toc->html.len;
   size_t url_len = strlen(multipage_url);
-  for (size_t i = 0; i < chunks->count; i++) {
-    if (chunks->lens[i] > 0 && fwrite(chunks->parts[i], 1, chunks->lens[i],
-                                      page_file) != chunks->lens[i])
+  size_t pos = 0;
+  for (size_t i = 0; i < toc->url_slots_used; i++) {
+    size_t slot = toc->url_slots[i];
+    if (slot < pos || slot > len)
       return -1;
-    if (i + 1 < chunks->count && url_len > 0 &&
-        fwrite(multipage_url, 1, url_len, page_file) != url_len)
+    if (slot > pos &&
+        fwrite(data + pos, 1, slot - pos, page_file) != slot - pos)
       return -1;
+    if (url_len > 0 && fwrite(multipage_url, 1, url_len, page_file) != url_len)
+      return -1;
+    pos = slot;
   }
+  if (len > pos && fwrite(data + pos, 1, len - pos, page_file) != len - pos)
+    return -1;
   return 0;
 }
 
@@ -276,8 +233,8 @@ static int write_page_footer(FILE *page_file, const char *search_index_name,
 }
 
 static int write_multipage_from_buffer(
-    Inputs inputs, const TocChunks *toc_chunks, bool toc_has_code_block,
-    const char *search_index_name, const AnchorLocation *anchor_location,
+    Inputs inputs, const MmdocTocHtml *toc_html, const char *search_index_name,
+    const AnchorLocation *anchor_location,
     const AnchorLocation *prev_anchor_location,
     const AnchorLocation *next_anchor_location, const MmdocBuf *body_html,
     bool body_has_code_block) {
@@ -287,12 +244,12 @@ static int write_multipage_from_buffer(
   char io_buf[65536];
   setvbuf(page_file, io_buf, _IOFBF, sizeof(io_buf));
 
-  bool has_code_block = toc_has_code_block || body_has_code_block;
+  bool has_code_block = toc_html->has_code_block || body_has_code_block;
   bool failed =
       write_page_head_and_nav(page_file, inputs, anchor_location,
                               prev_anchor_location,
                               next_anchor_location) != 0 ||
-      write_toc_chunks(page_file, toc_chunks, anchor_location->multipage_url) !=
+      write_toc_with_url(page_file, toc_html, anchor_location->multipage_url) !=
           0 ||
       write_page_after_toc(page_file) != 0 ||
       (body_html->len > 0 && fwrite(body_html->data, 1, body_html->len,
@@ -466,8 +423,7 @@ static int write_chapter_md(const AnchorLocation *loc,
 
 typedef struct {
   Inputs inputs;
-  const TocChunks *toc_chunks;
-  bool toc_has_code_block;
+  const MmdocTocHtml *toc_html;
   bool any_code_blocks;
   const char *search_index_name;
   const char *llms_index_path;
@@ -545,9 +501,8 @@ static void *chapter_write_worker(void *arg) {
                                   ? &ctx->chapters[i].chapter_md
                                   : &ctx->chapters[i].full_md;
     if (write_multipage_from_buffer(
-            ctx->inputs, ctx->toc_chunks, ctx->toc_has_code_block,
-            ctx->search_index_name, loc, prev, next, multi_html,
-            ctx->chapters[i].has_code_block) != 0 ||
+            ctx->inputs, ctx->toc_html, ctx->search_index_name, loc, prev, next,
+            multi_html, ctx->chapters[i].has_code_block) != 0 ||
         write_chapter_md(loc, chap_md) != 0) {
       __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
       break;
@@ -581,19 +536,11 @@ int mmdoc_multi_write_from_chapters(Inputs inputs,
     return -1;
   }
 
-  MmdocBuf toc_html = {};
-  int toc_rc =
-      mmdoc_render_to_buf(inputs.toc_path, RENDER_TYPE_MULTIPAGE,
-                          anchor_locations, toc_current_page_url, &toc_html);
-  if (toc_rc < 0)
+  MmdocTocHtml toc_html = {};
+  if (mmdoc_render_toc_multipage(inputs.toc_path, anchor_locations,
+                                 &toc_html) != 0)
     return -1;
-  bool toc_has_code_block = toc_rc != 0;
-
-  TocChunks toc_chunks;
-  if (split_toc_chunks(toc_html.data, &toc_chunks) != 0) {
-    mmdoc_buf_free(&toc_html);
-    return -1;
-  }
+  bool toc_has_code_block = toc_html.has_code_block;
 
   /* Fast 32-byte/iter XXH64 hash of search_index in memory so we know its final
    * filename before writing any HTML page (zero temp re-read, zero patching).
@@ -626,8 +573,7 @@ int mmdoc_multi_write_from_chapters(Inputs inputs,
   char *staging = mmdoc_file_path(out, ".mmdoc-XXXXXX");
   if (staging == nullptr || mkdtemp(staging) == nullptr) {
     free(staging);
-    free_toc_chunks(&toc_chunks);
-    mmdoc_buf_free(&toc_html);
+    mmdoc_toc_html_free(&toc_html);
     return -1;
   }
   char *index_path = mmdoc_file_path(staging, "llms.txt");
@@ -654,8 +600,7 @@ int mmdoc_multi_write_from_chapters(Inputs inputs,
 
   ChapterWriteCtx ctx = {
       .inputs = inputs,
-      .toc_chunks = &toc_chunks,
-      .toc_has_code_block = toc_has_code_block,
+      .toc_html = &toc_html,
       .any_code_blocks = any_code_blocks,
       .search_index_name = search_index_name,
       .llms_index_path = index_path,
@@ -680,8 +625,7 @@ int mmdoc_multi_write_from_chapters(Inputs inputs,
     mmdoc_run_parallel(threads_to_use, chapter_write_worker, &ctx);
 
   free(write_order);
-  free_toc_chunks(&toc_chunks);
-  mmdoc_buf_free(&toc_html);
+  mmdoc_toc_html_free(&toc_html);
 
   /* Publish llms-full.txt and llms.txt LAST only after every chapter succeeded
    * (preserves atomic Markdown publishing guarantee). */

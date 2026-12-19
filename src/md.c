@@ -58,8 +58,10 @@ static int md_strncasecmp(const char *a, const char *b, size_t n) {
 static uint32_t pool_alloc(MdDoc *doc, size_t len) {
   size_t need = 0;
   if (ckd_add(&need, doc->pool_len, len) || ckd_add(&need, need, 1) ||
-      need > UINT32_MAX)
+      need > UINT32_MAX) {
+    doc->parse_error = true;
     return UINT32_MAX;
+  }
   if (need > doc->pool_cap) {
     size_t nc = doc->pool_cap == 0 ? 1024 : doc->pool_cap;
     while (nc < need) {
@@ -69,8 +71,10 @@ static uint32_t pool_alloc(MdDoc *doc, size_t len) {
       }
     }
     char *next = realloc(doc->pool, nc);
-    if (next == nullptr)
+    if (next == nullptr) {
+      doc->parse_error = true;
       return UINT32_MAX;
+    }
     doc->pool = next;
     doc->pool_cap = nc;
   }
@@ -97,14 +101,20 @@ static uint32_t pool_copy(MdDoc *doc, const char *s, size_t len) {
 static uint32_t node_new(MdDoc *doc, MdNodeType type) {
   if (doc->nodes_len == doc->nodes_cap) {
     uint32_t nc = 128;
-    if (doc->nodes_cap != 0 && ckd_mul(&nc, doc->nodes_cap, 2))
+    if (doc->nodes_cap != 0 && ckd_mul(&nc, doc->nodes_cap, 2)) {
+      doc->parse_error = true;
       return 0;
+    }
     size_t bytes = 0;
-    if (ckd_mul(&bytes, (size_t)nc, sizeof(*doc->nodes)))
+    if (ckd_mul(&bytes, (size_t)nc, sizeof(*doc->nodes))) {
+      doc->parse_error = true;
       return 0;
+    }
     MdNode *next = realloc(doc->nodes, bytes);
-    if (next == nullptr)
+    if (next == nullptr) {
+      doc->parse_error = true;
       return 0;
+    }
     doc->nodes = next;
     doc->nodes_cap = nc;
   }
@@ -129,14 +139,20 @@ static int add_extra(MdDoc *doc, uint32_t node_id, uint32_t str_off,
                      uint32_t str_len, bool str_in_pool, int32_t num) {
   if (doc->extras_len == doc->extras_cap) {
     uint32_t nc = 16;
-    if (doc->extras_cap != 0 && ckd_mul(&nc, doc->extras_cap, 2))
+    if (doc->extras_cap != 0 && ckd_mul(&nc, doc->extras_cap, 2)) {
+      doc->parse_error = true;
       return -1;
+    }
     size_t bytes = 0;
-    if (ckd_mul(&bytes, (size_t)nc, sizeof(*doc->extras)))
+    if (ckd_mul(&bytes, (size_t)nc, sizeof(*doc->extras))) {
+      doc->parse_error = true;
       return -1;
+    }
     MdExtra *next = realloc(doc->extras, bytes);
-    if (next == nullptr)
+    if (next == nullptr) {
+      doc->parse_error = true;
       return -1;
+    }
     doc->extras = next;
     doc->extras_cap = nc;
   }
@@ -151,6 +167,8 @@ static int add_extra(MdDoc *doc, uint32_t node_id, uint32_t str_off,
 }
 
 const MdExtra *md_find_extra(const MdDoc *doc, uint32_t node_id) {
+  if (doc == nullptr || doc->nodes == nullptr || node_id >= doc->nodes_len)
+    return nullptr;
   if (!(doc->nodes[node_id].flags & MD_F_HAS_EXTRA))
     return nullptr;
   for (uint32_t i = 0; i < doc->extras_len; i++) {
@@ -174,20 +192,28 @@ static int record_anchor(MdDoc *doc, const char *hash_anchor, size_t len,
   }
   if (doc->anchors.used == doc->anchors.size) {
     size_t ns = 16;
-    if (doc->anchors.size != 0 && ckd_mul(&ns, doc->anchors.size, 2))
+    if (doc->anchors.size != 0 && ckd_mul(&ns, doc->anchors.size, 2)) {
+      doc->parse_error = true;
       return -1;
+    }
     size_t bytes = 0;
-    if (ckd_mul(&bytes, ns, sizeof(*doc->anchors.array)))
+    if (ckd_mul(&bytes, ns, sizeof(*doc->anchors.array))) {
+      doc->parse_error = true;
       return -1;
+    }
     char **next = realloc(doc->anchors.array, bytes);
-    if (next == nullptr)
+    if (next == nullptr) {
+      doc->parse_error = true;
       return -1;
+    }
     doc->anchors.array = next;
     doc->anchors.size = ns;
   }
   char *copy = strndup(hash_anchor, len);
-  if (copy == nullptr)
+  if (copy == nullptr) {
+    doc->parse_error = true;
     return -1;
+  }
   doc->anchors.array[doc->anchors.used++] = copy;
   return 0;
 }
@@ -508,8 +534,10 @@ static void ref_table_insert(MdDoc *doc, const char *label, size_t label_len,
                              bool url_in_pool, uint32_t title_off,
                              uint32_t title_len, bool title_in_pool) {
   if (doc->refs_cap == 0 || (doc->refs_used + 1) * 2 >= doc->refs_cap) {
-    if (ref_table_grow(doc) != 0)
+    if (ref_table_grow(doc) != 0) {
+      doc->parse_error = true;
       return;
+    }
   }
   uint64_t h = fnv1a_norm(label, label_len);
   uint32_t mask = doc->refs_cap - 1;
@@ -524,7 +552,11 @@ static void ref_table_insert(MdDoc *doc, const char *label, size_t label_len,
   }
   uint32_t norm_len = 0;
   uint32_t norm_off = normalize_label_to_pool(doc, label, label_len, &norm_len);
-  if (norm_len == 0 || norm_off == UINT32_MAX)
+  if (norm_off == UINT32_MAX) {
+    doc->parse_error = true;
+    return;
+  }
+  if (norm_len == 0)
     return;
   doc->refs[slot].label_off = norm_off;
   doc->refs[slot].label_len = norm_len;
@@ -633,13 +665,20 @@ static uint32_t unescape_slice(MdDoc *doc, const char *s, size_t len,
     }
   }
   if (!needs) {
-    *out_len = (uint32_t)len;
     if (s >= doc->src && s <= doc->src + doc->src_len) {
+      *out_len = (uint32_t)len;
       *in_pool = false;
       return (uint32_t)(s - doc->src);
     }
+    uint32_t off = pool_copy(doc, s, len);
+    if (off == UINT32_MAX) {
+      *out_len = 0;
+      *in_pool = true;
+      return 0;
+    }
+    *out_len = (uint32_t)len;
     *in_pool = true;
-    return pool_copy(doc, s, len);
+    return off;
   }
   bool from_pool =
       (doc->pool != nullptr && s >= doc->pool && s < doc->pool + doc->pool_cap);
@@ -713,7 +752,7 @@ static const char *parse_inline_link_dest(MdDoc *doc, const char *p,
     p++;
     u_start = p;
     while (p < end && *p != '>' && *p != '\n' && *p != '\r') {
-      if (*p == '\\' && p + 1 < end)
+      if (*p == '\\' && p + 1 < end && p[1] != '\n' && p[1] != '\r')
         p += 2;
       else if (*p == '<')
         return nullptr;
@@ -770,6 +809,8 @@ static const char *parse_inline_link_dest(MdDoc *doc, const char *p,
     while (p < end && *p != close_q) {
       if (*p == '\\' && p + 1 < end)
         p += 2;
+      else if (quote == '(' && *p == '(')
+        return nullptr;
       else
         p++;
     }
@@ -820,7 +861,12 @@ static size_t match_inline_html(const char *s, size_t len) {
     return 0;
   }
   if (s[1] == '!' && isalpha((unsigned char)s[2])) {
-    const char *gt = memchr(s + 3, '>', len - 3);
+    size_t i = 3;
+    while (i < len && isalpha((unsigned char)s[i]))
+      i++;
+    if (i >= len || !is_ws((unsigned char)s[i]))
+      return 0;
+    const char *gt = memchr(s + i + 1, '>', len - (i + 1));
     if (gt != nullptr)
       return (size_t)(gt + 1 - s);
     return 0;
@@ -995,31 +1041,11 @@ static const char *match_brace_id(const char *p, const char *end,
   return q + 1;
 }
 
-static void collect_braced_anchors_in_text(MdDoc *doc, const char *s,
-                                           size_t len, const char *file_path) {
-  const char *end = s + len;
-  const char *p = memchr(s, '{', len);
-  while (p != nullptr && p < end) {
-    const char *close = memchr(p + 1, '}', (size_t)(end - (p + 1)));
-    if (close == nullptr)
-      break;
-    const char *hash = memchr(p + 1, '#', (size_t)(close - (p + 1)));
-    if (hash != nullptr) {
-      const char *ae = hash + 1;
-      while (ae < close && !is_ws((unsigned char)*ae))
-        ae++;
-      if (ae > hash + 1)
-        record_anchor(doc, hash, (size_t)(ae - hash), file_path);
-    }
-    p = memchr(close + 1, '{', (size_t)(end - (close + 1)));
-  }
-}
-
 typedef struct {
   uint32_t node_id;
   char ch;
-  uint16_t count;
-  uint16_t orig_count;
+  uint32_t count;
+  uint32_t orig_count;
   uint8_t can_open;
   uint8_t can_close;
 } EmphDelim;
@@ -1093,7 +1119,7 @@ static void process_emph_delims(MdDoc *doc, uint32_t parent, EmphDelim *delims,
           delims[ci].count = 0;
         break;
       }
-      uint16_t use = (delims[oi].count >= 2 && delims[ci].count >= 2) ? 2 : 1;
+      uint32_t use = (delims[oi].count >= 2 && delims[ci].count >= 2) ? 2 : 1;
       uint32_t onode = delims[oi].node_id;
       uint32_t cnode = delims[ci].node_id;
       doc->nodes[onode].text_len -= use;
@@ -1158,16 +1184,13 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
   memset(failed_bt, 0, sizeof(failed_bt));
 
   const char *p = start;
-  while (p < end) {
+  while (p < end && !doc->parse_error) {
     const char *run = p;
     while (p < end && !inline_special[(unsigned char)*p])
       p++;
-    if (p > run) {
+    if (p > run)
       append_text_node(doc, parent, run, (size_t)(p - run), 0);
-      if (collect_meta)
-        collect_braced_anchors_in_text(doc, run, (size_t)(p - run), file_path);
-    }
-    if (p >= end)
+    if (p >= end || doc->parse_error)
       break;
 
     char c = *p;
@@ -1278,11 +1301,15 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
           }
           if (cs >= doc->src && cs <= doc->src + doc->src_len) {
             doc->nodes[cid].text_off = (uint32_t)(cs - doc->src);
+            doc->nodes[cid].text_len = (uint32_t)clen;
           } else {
-            doc->nodes[cid].text_off = pool_copy(doc, cs, clen);
-            doc->nodes[cid].flags |= MD_F_TEXT_POOL;
+            uint32_t off = pool_copy(doc, cs, clen);
+            if (off != UINT32_MAX) {
+              doc->nodes[cid].text_off = off;
+              doc->nodes[cid].text_len = (uint32_t)clen;
+              doc->nodes[cid].flags |= MD_F_TEXT_POOL;
+            }
           }
-          doc->nodes[cid].text_len = (uint32_t)clen;
         } else {
           uint32_t off = pool_alloc(doc, clen);
           if (off != UINT32_MAX) {
@@ -1355,12 +1382,20 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
             doc->nodes[lid].aux_off = (uint32_t)(inner - doc->src);
             doc->nodes[lid].aux_len = (uint32_t)ilen;
           } else {
-            doc->nodes[lid].aux_off = pool_copy(doc, inner, ilen);
-            doc->nodes[lid].aux_len = (uint32_t)ilen;
-            doc->nodes[lid].flags |= MD_F_AUX_POOL;
+            uint32_t uoff = pool_copy(doc, inner, ilen);
+            if (uoff != UINT32_MAX) {
+              doc->nodes[lid].aux_off = uoff;
+              doc->nodes[lid].aux_len = (uint32_t)ilen;
+              doc->nodes[lid].flags |= MD_F_AUX_POOL;
+            }
           }
           append_text_node(doc, lid, inner, ilen, 0);
           node_append(doc, parent, lid);
+          /* Links cannot contain links: deactivate earlier non-image openers */
+          for (size_t k = 0; k < nbrackets; k++) {
+            if (!brackets[k].is_img)
+              brackets[k].active = 0;
+          }
         }
         p += alen;
         continue;
@@ -1371,11 +1406,15 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
         if (hid != 0) {
           if (p >= doc->src && p <= doc->src + doc->src_len) {
             doc->nodes[hid].text_off = (uint32_t)(p - doc->src);
+            doc->nodes[hid].text_len = (uint32_t)hlen;
           } else {
-            doc->nodes[hid].text_off = pool_copy(doc, p, hlen);
-            doc->nodes[hid].flags |= MD_F_TEXT_POOL;
+            uint32_t hoff = pool_copy(doc, p, hlen);
+            if (hoff != UINT32_MAX) {
+              doc->nodes[hid].text_off = hoff;
+              doc->nodes[hid].text_len = (uint32_t)hlen;
+              doc->nodes[hid].flags |= MD_F_TEXT_POOL;
+            }
           }
-          doc->nodes[hid].text_len = (uint32_t)hlen;
           node_append(doc, parent, hid);
         }
         p += hlen;
@@ -1408,31 +1447,41 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
         doc->nodes[tid].info = 1; /* delimiter run: do not coalesce */
         if (dstart >= doc->src && dstart <= doc->src + doc->src_len) {
           doc->nodes[tid].text_off = (uint32_t)(dstart - doc->src);
+          doc->nodes[tid].text_len = (uint32_t)cnt;
         } else {
-          doc->nodes[tid].text_off = pool_copy(doc, dstart, cnt);
-          doc->nodes[tid].flags |= MD_F_TEXT_POOL;
+          uint32_t doff = pool_copy(doc, dstart, cnt);
+          if (doff != UINT32_MAX) {
+            doc->nodes[tid].text_off = doff;
+            doc->nodes[tid].text_len = (uint32_t)cnt;
+            doc->nodes[tid].flags |= MD_F_TEXT_POOL;
+          }
         }
-        doc->nodes[tid].text_len = (uint32_t)cnt;
         node_append(doc, parent, tid);
-        if (can_open || can_close) {
+        if (!doc->parse_error && (can_open || can_close)) {
           if (ndelims == cap_delims) {
-            size_t nc = cap_delims * 2;
-            EmphDelim *nd = (delims == stack_delims)
-                                ? malloc(nc * sizeof(*nd))
-                                : realloc(delims, nc * sizeof(*nd));
+            size_t nc = 0;
+            size_t bytes = 0;
+            EmphDelim *nd = nullptr;
+            if (!ckd_mul(&nc, cap_delims, 2) &&
+                !ckd_mul(&bytes, nc, sizeof(*nd))) {
+              nd = (delims == stack_delims) ? malloc(bytes)
+                                            : realloc(delims, bytes);
+            }
             if (nd != nullptr) {
               if (delims == stack_delims)
                 memcpy(nd, stack_delims, ndelims * sizeof(*nd));
               delims = nd;
               cap_delims = nc;
+            } else {
+              doc->parse_error = true;
             }
           }
           if (ndelims < cap_delims) {
             delims[ndelims++] = (EmphDelim){
                 .node_id = tid,
                 .ch = c,
-                .count = (uint16_t)cnt,
-                .orig_count = (uint16_t)cnt,
+                .count = (uint32_t)cnt,
+                .orig_count = (uint32_t)cnt,
                 .can_open = (uint8_t)can_open,
                 .can_close = (uint8_t)can_close,
             };
@@ -1451,32 +1500,44 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
         doc->nodes[tid].info = 1; /* bracket marker: do not coalesce */
         if (p >= doc->src && p <= doc->src + doc->src_len) {
           doc->nodes[tid].text_off = (uint32_t)(p - doc->src);
+          doc->nodes[tid].text_len = (uint32_t)mlen;
         } else {
-          doc->nodes[tid].text_off = pool_copy(doc, p, mlen);
-          doc->nodes[tid].flags |= MD_F_TEXT_POOL;
-        }
-        doc->nodes[tid].text_len = (uint32_t)mlen;
-        node_append(doc, parent, tid);
-        if (nbrackets == cap_brackets) {
-          size_t nc = cap_brackets * 2;
-          BracketOpener *nb = (brackets == stack_brackets)
-                                  ? malloc(nc * sizeof(*nb))
-                                  : realloc(brackets, nc * sizeof(*nb));
-          if (nb != nullptr) {
-            if (brackets == stack_brackets)
-              memcpy(nb, stack_brackets, nbrackets * sizeof(*nb));
-            brackets = nb;
-            cap_brackets = nc;
+          uint32_t boff = pool_copy(doc, p, mlen);
+          if (boff != UINT32_MAX) {
+            doc->nodes[tid].text_off = boff;
+            doc->nodes[tid].text_len = (uint32_t)mlen;
+            doc->nodes[tid].flags |= MD_F_TEXT_POOL;
           }
         }
-        if (nbrackets < cap_brackets) {
-          brackets[nbrackets++] = (BracketOpener){
-              .node_id = tid,
-              .delim_bottom = ndelims,
-              .label_pos = p + mlen,
-              .is_img = (uint8_t)is_img,
-              .active = 1,
-          };
+        node_append(doc, parent, tid);
+        if (!doc->parse_error) {
+          if (nbrackets == cap_brackets) {
+            size_t nc = 0;
+            size_t bytes = 0;
+            BracketOpener *nb = nullptr;
+            if (!ckd_mul(&nc, cap_brackets, 2) &&
+                !ckd_mul(&bytes, nc, sizeof(*nb))) {
+              nb = (brackets == stack_brackets) ? malloc(bytes)
+                                                : realloc(brackets, bytes);
+            }
+            if (nb != nullptr) {
+              if (brackets == stack_brackets)
+                memcpy(nb, stack_brackets, nbrackets * sizeof(*nb));
+              brackets = nb;
+              cap_brackets = nc;
+            } else {
+              doc->parse_error = true;
+            }
+          }
+          if (nbrackets < cap_brackets) {
+            brackets[nbrackets++] = (BracketOpener){
+                .node_id = tid,
+                .delim_bottom = ndelims,
+                .label_pos = p + mlen,
+                .is_img = (uint8_t)is_img,
+                .active = 1,
+            };
+          }
         }
       }
       p += mlen;
@@ -1486,11 +1547,6 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
     /* Close ']' using top of bracket opener stack (strictly O(1)!) */
     if (c == ']' && nbrackets > 0) {
       BracketOpener op = brackets[--nbrackets];
-      if (!op.active) {
-        append_text_node(doc, parent, p, 1, 0);
-        p++;
-        continue;
-      }
 
       const char *after = p + 1;
       MdNodeType matched_type = MD_NONE;
@@ -1502,7 +1558,8 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
       const char *span_id_s = nullptr;
       size_t span_id_l = 0;
 
-      /* 1. Native mmdoc bracketed span: [content]{#id} */
+      /* 1. Native mmdoc bracketed span: [content]{#id} (allowed even if an
+       * inner link deactivated op.active, since <span> may contain <a>). */
       if (!op.is_img && after < end && *after == '{') {
         const char *ab = match_brace_id(after, end, &span_id_s, &span_id_l);
         if (ab != nullptr) {
@@ -1511,6 +1568,12 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
               unescape_slice(doc, span_id_s, span_id_l, &aux_len, &aux_in_pool);
           next_p = ab;
         }
+      }
+
+      if (matched_type == MD_NONE && !op.active) {
+        append_text_node(doc, parent, p, 1, 0);
+        p++;
+        continue;
       }
 
       /* 2. Inline link or image: [content](url "title") */
@@ -1531,18 +1594,26 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
         const char *after_ref = after;
         if (after < end && *after == '[') {
           const char *q = after + 1;
+          bool has_non_ws = false;
           while (q < end && *q != ']' && *q != '[') {
-            if (*q == '\\' && q + 1 < end)
+            if (*q == '\\' && q + 1 < end) {
+              has_non_ws = true;
               q += 2;
-            else
+            } else {
+              if (!is_ws((unsigned char)*q))
+                has_non_ws = true;
               q++;
+            }
           }
           if (q < end && *q == ']') {
-            if (q > after + 1) {
+            size_t cand_l = (size_t)(q - (after + 1));
+            if (cand_l == 0) {
+              after_ref = q + 1;
+            } else if (cand_l <= 999 && has_non_ws) {
               ref_s = after + 1;
-              ref_l = (size_t)(q - (after + 1));
+              ref_l = cand_l;
+              after_ref = q + 1;
             }
-            after_ref = q + 1;
           }
         }
         const MdRefDef *rd = ref_table_find(doc, ref_s, ref_l);
@@ -1593,6 +1664,8 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
             record_anchor(doc, ab, aux_len + 1, file_path);
             if (ab != stack_a)
               free(ab);
+          } else {
+            doc->parse_error = true;
           }
         }
 
@@ -1625,20 +1698,60 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
 
 /* ---- Heading attribute extraction & title collection ---- */
 
-static void extract_plain_title_rec(const MdDoc *doc, uint32_t node_id,
-                                    char **buf, size_t *len, size_t *cap) {
-  for (uint32_t c = doc->nodes[node_id].first_child; c != 0;
-       c = doc->nodes[c].next_sibling) {
+static void extract_plain_title(MdDoc *doc, uint32_t root_id, char **buf,
+                                size_t *len, size_t *cap) {
+  uint32_t stack_buf[128];
+  uint32_t *stack = stack_buf;
+  size_t sp = 0;
+  size_t scap = sizeof(stack_buf) / sizeof(stack_buf[0]);
+
+  if (doc->nodes[root_id].first_child != 0)
+    stack[sp++] = doc->nodes[root_id].first_child;
+
+  while (sp > 0 && !doc->parse_error) {
+    uint32_t c = stack[--sp];
+    uint32_t next = doc->nodes[c].next_sibling;
+    if (next != 0) {
+      if (sp == scap) {
+        size_t nc = 0;
+        size_t bytes = 0;
+        uint32_t *ns = nullptr;
+        if (!ckd_mul(&nc, scap, 2) && !ckd_mul(&bytes, nc, sizeof(*stack))) {
+          ns = (stack == stack_buf) ? malloc(bytes) : realloc(stack, bytes);
+        }
+        if (ns == nullptr) {
+          doc->parse_error = true;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        scap = nc;
+      }
+      stack[sp++] = next;
+    }
+
     const MdNode *n = &doc->nodes[c];
     if (n->type == MD_TEXT || n->type == MD_CODE) {
       if (n->text_len > 0) {
-        if (*len + n->text_len + 1 > *cap) {
-          size_t nc = *cap == 0 ? 128 : *cap * 2;
-          while (nc < *len + n->text_len + 1)
-            nc *= 2;
+        size_t need = 0;
+        if (ckd_add(&need, *len, n->text_len) || ckd_add(&need, need, 1)) {
+          doc->parse_error = true;
+          break;
+        }
+        if (need > *cap) {
+          size_t nc = *cap == 0 ? 128 : *cap;
+          while (nc < need) {
+            if (ckd_mul(&nc, nc, 2)) {
+              nc = need;
+              break;
+            }
+          }
           char *nb = realloc(*buf, nc);
-          if (nb == nullptr)
-            return;
+          if (nb == nullptr) {
+            doc->parse_error = true;
+            break;
+          }
           *buf = nb;
           *cap = nc;
         }
@@ -1647,9 +1760,28 @@ static void extract_plain_title_rec(const MdDoc *doc, uint32_t node_id,
         (*buf)[*len] = '\0';
       }
     } else if (n->first_child != 0) {
-      extract_plain_title_rec(doc, c, buf, len, cap);
+      if (sp == scap) {
+        size_t nc = 0;
+        size_t bytes = 0;
+        uint32_t *ns = nullptr;
+        if (!ckd_mul(&nc, scap, 2) && !ckd_mul(&bytes, nc, sizeof(*stack))) {
+          ns = (stack == stack_buf) ? malloc(bytes) : realloc(stack, bytes);
+        }
+        if (ns == nullptr) {
+          doc->parse_error = true;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        scap = nc;
+      }
+      stack[sp++] = n->first_child;
     }
   }
+
+  if (stack != stack_buf)
+    free(stack);
 }
 
 static void set_heading_anchor(MdDoc *doc, uint32_t hid, const char *id_s,
@@ -1672,6 +1804,8 @@ static void set_heading_anchor(MdDoc *doc, uint32_t hid, const char *id_s,
       record_anchor(doc, ab, ulen + 1, file_path);
       if (ab != stack_a)
         free(ab);
+    } else {
+      doc->parse_error = true;
     }
   }
 }
@@ -2130,11 +2264,15 @@ static void set_table_cell_text(MdDoc *doc, uint32_t cell, const char *s,
   if (!has_esc_pipe) {
     if (s >= doc->src && s <= doc->src + doc->src_len) {
       doc->nodes[cell].text_off = (uint32_t)(s - doc->src);
+      doc->nodes[cell].text_len = (uint32_t)len;
     } else {
-      doc->nodes[cell].text_off = pool_copy(doc, s, len);
-      doc->nodes[cell].flags |= MD_F_TEXT_POOL;
+      uint32_t off = pool_copy(doc, s, len);
+      if (off != UINT32_MAX) {
+        doc->nodes[cell].text_off = off;
+        doc->nodes[cell].text_len = (uint32_t)len;
+        doc->nodes[cell].flags |= MD_F_TEXT_POOL;
+      }
     }
-    doc->nodes[cell].text_len = (uint32_t)len;
     return;
   }
   int from_pool =
@@ -2367,18 +2505,30 @@ typedef struct {
   char *data;
   size_t len;
   size_t cap;
+  bool failed;
 } ScratchBuf;
 
 static void sbuf_append(ScratchBuf *b, const char *s, size_t n) {
-  if (n == 0)
+  if (n == 0 || b->failed)
     return;
-  if (b->len + n + 1 > b->cap) {
-    size_t nc = b->cap == 0 ? 512 : b->cap * 2;
-    while (nc < b->len + n + 1)
-      nc *= 2;
+  size_t need = 0;
+  if (ckd_add(&need, b->len, n) || ckd_add(&need, need, 1)) {
+    b->failed = true;
+    return;
+  }
+  if (need > b->cap) {
+    size_t nc = b->cap == 0 ? 512 : b->cap;
+    while (nc < need) {
+      if (ckd_mul(&nc, nc, 2)) {
+        nc = need;
+        break;
+      }
+    }
     char *nd = realloc(b->data, nc);
-    if (nd == nullptr)
+    if (nd == nullptr) {
+      b->failed = true;
       return;
+    }
     b->data = nd;
     b->cap = nc;
   }
@@ -2458,8 +2608,52 @@ static int line_can_lazy_continue(LineView lv, int depth) {
   return 1;
 }
 
-static LineView strip_columns_alloc(LineView lv, size_t cols, char ***allocs,
-                                    size_t *an, size_t *acap) {
+static bool push_alloc_ptr(MdDoc *doc, char ***allocs, size_t *an, size_t *acap,
+                           char *ptr) {
+  if (*an == *acap) {
+    size_t nc = *acap == 0 ? 8 : 0;
+    size_t bytes = 0;
+    if ((*acap != 0 && ckd_mul(&nc, *acap, 2)) ||
+        ckd_mul(&bytes, nc, sizeof(**allocs))) {
+      doc->parse_error = true;
+      return false;
+    }
+    char **na = realloc(*allocs, bytes);
+    if (na == nullptr) {
+      doc->parse_error = true;
+      return false;
+    }
+    *allocs = na;
+    *acap = nc;
+  }
+  (*allocs)[(*an)++] = ptr;
+  return true;
+}
+
+static bool push_line_view(MdDoc *doc, LineView **arr, size_t *n, size_t *cap,
+                           LineView lv) {
+  if (*n == *cap) {
+    size_t nc = *cap == 0 ? 16 : 0;
+    size_t bytes = 0;
+    if ((*cap != 0 && ckd_mul(&nc, *cap, 2)) ||
+        ckd_mul(&bytes, nc, sizeof(**arr))) {
+      doc->parse_error = true;
+      return false;
+    }
+    LineView *na = realloc(*arr, bytes);
+    if (na == nullptr) {
+      doc->parse_error = true;
+      return false;
+    }
+    *arr = na;
+    *cap = nc;
+  }
+  (*arr)[(*n)++] = lv;
+  return true;
+}
+
+static LineView strip_columns_alloc(MdDoc *doc, LineView lv, size_t cols,
+                                    char ***allocs, size_t *an, size_t *acap) {
   size_t i = 0;
   size_t c = lv.col_mod4;
   size_t target = lv.col_mod4 + cols;
@@ -2474,19 +2668,19 @@ static LineView strip_columns_alloc(LineView lv, size_t cols, char ***allocs,
         size_t rem_sp = c + adv - target;
         size_t rest_len = lv.len - (i + 1);
         char *eb = malloc(rem_sp + rest_len + 1);
-        if (eb != nullptr) {
-          memset(eb, ' ', rem_sp);
-          if (rest_len > 0)
-            memcpy(eb + rem_sp, lv.s + i + 1, rest_len);
-          eb[rem_sp + rest_len] = '\0';
-          if (*an == *acap) {
-            *acap = *acap == 0 ? 8 : *acap * 2;
-            *allocs = realloc(*allocs, *acap * sizeof(**allocs));
-          }
-          (*allocs)[(*an)++] = eb;
-          return (LineView){eb, rem_sp + rest_len, 0, out_mod4};
+        if (eb == nullptr) {
+          doc->parse_error = true;
+          return (LineView){"", 0, 0, out_mod4};
         }
-        break;
+        memset(eb, ' ', rem_sp);
+        if (rest_len > 0)
+          memcpy(eb + rem_sp, lv.s + i + 1, rest_len);
+        eb[rem_sp + rest_len] = '\0';
+        if (!push_alloc_ptr(doc, allocs, an, acap, eb)) {
+          free(eb);
+          return (LineView){"", 0, 0, out_mod4};
+        }
+        return (LineView){eb, rem_sp + rest_len, 0, out_mod4};
       }
       c += adv;
       i++;
@@ -2572,11 +2766,15 @@ static uint32_t finalize_paragraph(MdDoc *doc, uint32_t parent,
   doc->nodes[pid].col = col;
   if (raw_in_src && raw_s >= doc->src && raw_s <= doc->src + doc->src_len) {
     doc->nodes[pid].text_off = (uint32_t)(raw_s - doc->src);
+    doc->nodes[pid].text_len = (uint32_t)raw_len;
   } else {
-    doc->nodes[pid].text_off = pool_copy(doc, raw_s, raw_len);
+    uint32_t off = pool_copy(doc, raw_s, raw_len);
+    if (off == UINT32_MAX)
+      return 0;
+    doc->nodes[pid].text_off = off;
+    doc->nodes[pid].text_len = (uint32_t)raw_len;
     doc->nodes[pid].flags |= MD_F_TEXT_POOL;
   }
-  doc->nodes[pid].text_len = (uint32_t)raw_len;
   node_append(doc, parent, pid);
   return pid;
 }
@@ -2587,7 +2785,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                          int *had_direct_blank_out) {
   if (had_direct_blank_out != nullptr)
     *had_direct_blank_out = 0;
-  if (depth > 32)
+  if (doc->parse_error)
     return;
   ScratchBuf pbuf = {};
   const char *p_src_start = nullptr;
@@ -2597,7 +2795,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
   int saw_blank_after_child = 0;
 
   size_t i = 0;
-  while (i < nlines) {
+  while (i < nlines && !doc->parse_error) {
     LineView lv = lines[i];
     if (is_blank_line(lv.s, lv.len)) {
       if (pbuf.len > 0 || p_contiguous) {
@@ -2653,15 +2851,21 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
         j++;
       }
       cbuf.len = last_nonblank_len;
-      uint32_t cid = node_new(doc, MD_CODE_BLOCK);
-      if (cid != 0) {
-        doc->nodes[cid].col = cur_col;
-        doc->nodes[cid].text_off =
-            pool_copy(doc, cbuf.data ? cbuf.data : "", cbuf.len);
-        doc->nodes[cid].text_len = (uint32_t)cbuf.len;
-        doc->nodes[cid].flags |= MD_F_TEXT_POOL;
-        doc->has_code_block = true;
-        node_append(doc, parent, cid);
+      if (cbuf.failed) {
+        doc->parse_error = true;
+      } else {
+        uint32_t cid = node_new(doc, MD_CODE_BLOCK);
+        if (cid != 0) {
+          doc->nodes[cid].col = cur_col;
+          uint32_t coff = pool_copy(doc, cbuf.data ? cbuf.data : "", cbuf.len);
+          if (coff != UINT32_MAX) {
+            doc->nodes[cid].text_off = coff;
+            doc->nodes[cid].text_len = (uint32_t)cbuf.len;
+            doc->nodes[cid].flags |= MD_F_TEXT_POOL;
+            doc->has_code_block = true;
+            node_append(doc, parent, cid);
+          }
+        }
       }
       free(cbuf.data);
       i = last_nonblank;
@@ -2694,11 +2898,15 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
             if (p_contiguous && ps >= doc->src &&
                 ps <= doc->src + doc->src_len) {
               doc->nodes[hid].text_off = (uint32_t)(ps - doc->src);
+              doc->nodes[hid].text_len = (uint32_t)pl;
             } else {
-              doc->nodes[hid].text_off = pool_copy(doc, ps, pl);
-              doc->nodes[hid].flags |= MD_F_TEXT_POOL;
+              uint32_t hoff = pool_copy(doc, ps, pl);
+              if (hoff != UINT32_MAX) {
+                doc->nodes[hid].text_off = hoff;
+                doc->nodes[hid].text_len = (uint32_t)pl;
+                doc->nodes[hid].flags |= MD_F_TEXT_POOL;
+              }
             }
-            doc->nodes[hid].text_len = (uint32_t)pl;
             if (id_s != nullptr)
               set_heading_anchor(doc, hid, id_s, id_l, file_path, collect_meta);
             node_append(doc, parent, hid);
@@ -2826,11 +3034,15 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           doc->nodes[hid].col = cur_col;
           if (hs >= doc->src && hs <= doc->src + doc->src_len) {
             doc->nodes[hid].text_off = (uint32_t)(hs - doc->src);
+            doc->nodes[hid].text_len = (uint32_t)hl;
           } else {
-            doc->nodes[hid].text_off = pool_copy(doc, hs, hl);
-            doc->nodes[hid].flags |= MD_F_TEXT_POOL;
+            uint32_t hoff = pool_copy(doc, hs, hl);
+            if (hoff != UINT32_MAX) {
+              doc->nodes[hid].text_off = hoff;
+              doc->nodes[hid].text_len = (uint32_t)hl;
+              doc->nodes[hid].flags |= MD_F_TEXT_POOL;
+            }
           }
-          doc->nodes[hid].text_len = (uint32_t)hl;
           if (id_s != nullptr)
             set_heading_anchor(doc, hid, id_s, id_l, file_path, collect_meta);
           node_append(doc, parent, hid);
@@ -2891,29 +3103,36 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           }
           j++;
         }
-        uint32_t cid = node_new(doc, MD_CODE_BLOCK);
-        if (cid != 0) {
-          doc->nodes[cid].col = cur_col;
-          doc->nodes[cid].flags |= MD_F_FENCED;
-          doc->has_code_block = true;
-          if (can_zero_copy && zc_end > zc_start) {
-            doc->nodes[cid].text_off = (uint32_t)(zc_start - doc->src);
-            doc->nodes[cid].text_len = (uint32_t)(zc_end - zc_start);
-          } else if (cbuf.len > 0) {
-            doc->nodes[cid].text_off = pool_copy(doc, cbuf.data, cbuf.len);
-            doc->nodes[cid].text_len = (uint32_t)cbuf.len;
-            doc->nodes[cid].flags |= MD_F_TEXT_POOL;
+        if (cbuf.failed) {
+          doc->parse_error = true;
+        } else {
+          uint32_t cid = node_new(doc, MD_CODE_BLOCK);
+          if (cid != 0) {
+            doc->nodes[cid].col = cur_col;
+            doc->nodes[cid].flags |= MD_F_FENCED;
+            doc->has_code_block = true;
+            if (can_zero_copy && zc_end > zc_start) {
+              doc->nodes[cid].text_off = (uint32_t)(zc_start - doc->src);
+              doc->nodes[cid].text_len = (uint32_t)(zc_end - zc_start);
+            } else if (cbuf.len > 0) {
+              uint32_t coff = pool_copy(doc, cbuf.data, cbuf.len);
+              if (coff != UINT32_MAX) {
+                doc->nodes[cid].text_off = coff;
+                doc->nodes[cid].text_len = (uint32_t)cbuf.len;
+                doc->nodes[cid].flags |= MD_F_TEXT_POOL;
+              }
+            }
+            if (info_l > 0) {
+              uint32_t il = 0;
+              bool ip = false;
+              uint32_t io = unescape_slice(doc, info_s, info_l, &il, &ip);
+              doc->nodes[cid].aux_off = io;
+              doc->nodes[cid].aux_len = il;
+              if (ip)
+                doc->nodes[cid].flags |= MD_F_AUX_POOL;
+            }
+            node_append(doc, parent, cid);
           }
-          if (info_l > 0) {
-            uint32_t il = 0;
-            bool ip = false;
-            uint32_t io = unescape_slice(doc, info_s, info_l, &il, &ip);
-            doc->nodes[cid].aux_off = io;
-            doc->nodes[cid].aux_len = il;
-            if (ip)
-              doc->nodes[cid].flags |= MD_F_AUX_POOL;
-          }
-          node_append(doc, parent, cid);
         }
         free(cbuf.data);
         i = j;
@@ -2924,8 +3143,8 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
       size_t open_colons = 0;
       const char *atype_s = nullptr, *aanc_s = nullptr;
       size_t atype_l = 0, aanc_l = 0;
-      if (parse_admon_open(trimmed, tlen, &open_colons, &atype_s, &atype_l,
-                           &aanc_s, &aanc_l)) {
+      if (depth < 32 && parse_admon_open(trimmed, tlen, &open_colons, &atype_s,
+                                         &atype_l, &aanc_s, &aanc_l)) {
         size_t j = i + 1;
         int nested = 0;
         int found_close = 0;
@@ -2975,21 +3194,29 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
             }
             if (atype_s >= doc->src && atype_s <= doc->src + doc->src_len) {
               doc->nodes[aid].aux_off = (uint32_t)(atype_s - doc->src);
+              doc->nodes[aid].aux_len = (uint32_t)atype_l;
             } else {
-              doc->nodes[aid].aux_off = pool_copy(doc, atype_s, atype_l);
-              doc->nodes[aid].flags |= MD_F_AUX_POOL;
+              uint32_t atoff = pool_copy(doc, atype_s, atype_l);
+              if (atoff != UINT32_MAX) {
+                doc->nodes[aid].aux_off = atoff;
+                doc->nodes[aid].aux_len = (uint32_t)atype_l;
+                doc->nodes[aid].flags |= MD_F_AUX_POOL;
+              }
             }
-            doc->nodes[aid].aux_len = (uint32_t)atype_l;
             if (aanc_s != nullptr && aanc_l > 0) {
-              uint32_t ao;
+              uint32_t ao = 0;
               uint8_t aip = 0;
+              bool aok = true;
               if (aanc_s >= doc->src && aanc_s <= doc->src + doc->src_len) {
                 ao = (uint32_t)(aanc_s - doc->src);
               } else {
                 ao = pool_copy(doc, aanc_s, aanc_l);
                 aip = 1;
+                if (ao == UINT32_MAX)
+                  aok = false;
               }
-              add_extra(doc, aid, ao, (uint32_t)aanc_l, aip, 0);
+              if (aok)
+                add_extra(doc, aid, ao, (uint32_t)aanc_l, aip, 0);
               if (collect_meta)
                 record_anchor(doc, aanc_s - 1, aanc_l + 1, file_path);
             }
@@ -3025,7 +3252,7 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
       }
 
       /* 4e. Blockquote */
-      if (trimmed[0] == '>') {
+      if (depth < 32 && trimmed[0] == '>') {
         if (in_para) {
           if (p_contiguous)
             finalize_paragraph(doc, parent, p_src_start,
@@ -3064,20 +3291,19 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                 ql = (LineView){lines[j].s + skip + 1, rest_len, 0, qmod};
               } else {
                 char *eb = malloc(rem_sp + rest_len + 1);
-                if (eb != nullptr) {
-                  memset(eb, ' ', rem_sp);
-                  if (rest_len > 0)
-                    memcpy(eb + rem_sp, lines[j].s + skip + 1, rest_len);
-                  eb[rem_sp + rest_len] = '\0';
-                  if (qan == qacap) {
-                    qacap = qacap == 0 ? 8 : qacap * 2;
-                    qallocs = realloc(qallocs, qacap * sizeof(*qallocs));
-                  }
-                  qallocs[qan++] = eb;
-                  ql = (LineView){eb, rem_sp + rest_len, 0, qmod};
-                } else {
-                  ql = (LineView){lines[j].s + skip + 1, rest_len, 0, qmod};
+                if (eb == nullptr) {
+                  doc->parse_error = true;
+                  break;
                 }
+                memset(eb, ' ', rem_sp);
+                if (rest_len > 0)
+                  memcpy(eb + rem_sp, lines[j].s + skip + 1, rest_len);
+                eb[rem_sp + rest_len] = '\0';
+                if (!push_alloc_ptr(doc, &qallocs, &qan, &qacap, eb)) {
+                  free(eb);
+                  break;
+                }
+                ql = (LineView){eb, rem_sp + rest_len, 0, qmod};
               }
             } else {
               ql = (LineView){lines[j].s + skip, lines[j].len - skip, 0,
@@ -3113,19 +3339,18 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           } else {
             break;
           }
-          if (qn == qcap) {
-            qcap = qcap == 0 ? 16 : qcap * 2;
-            qlines = realloc(qlines, qcap * sizeof(*qlines));
-          }
-          qlines[qn++] = ql;
+          if (!push_line_view(doc, &qlines, &qn, &qcap, ql))
+            break;
           j++;
         }
-        uint32_t bq = node_new(doc, MD_BLOCK_QUOTE);
-        if (bq != 0) {
-          doc->nodes[bq].col = cur_col;
-          node_append(doc, parent, bq);
-          parse_blocks(doc, bq, qlines, qn, cur_col, file_path, collect_meta,
-                       depth + 1, nullptr);
+        if (!doc->parse_error) {
+          uint32_t bq = node_new(doc, MD_BLOCK_QUOTE);
+          if (bq != 0) {
+            doc->nodes[bq].col = cur_col;
+            node_append(doc, parent, bq);
+            parse_blocks(doc, bq, qlines, qn, cur_col, file_path, collect_meta,
+                         depth + 1, nullptr);
+          }
         }
         free(qlines);
         for (size_t qa = 0; qa < qan; qa++)
@@ -3161,14 +3386,21 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           }
           j++;
         }
-        uint32_t hb = node_new(doc, MD_HTML_BLOCK);
-        if (hb != 0) {
-          doc->nodes[hb].col = cur_col;
-          doc->nodes[hb].text_off =
-              pool_copy(doc, hbuf.data ? hbuf.data : "", hbuf.len);
-          doc->nodes[hb].text_len = (uint32_t)hbuf.len;
-          doc->nodes[hb].flags |= MD_F_TEXT_POOL;
-          node_append(doc, parent, hb);
+        if (hbuf.failed) {
+          doc->parse_error = true;
+        } else {
+          uint32_t hb = node_new(doc, MD_HTML_BLOCK);
+          if (hb != 0) {
+            doc->nodes[hb].col = cur_col;
+            uint32_t hoff =
+                pool_copy(doc, hbuf.data ? hbuf.data : "", hbuf.len);
+            if (hoff != UINT32_MAX) {
+              doc->nodes[hb].text_off = hoff;
+              doc->nodes[hb].text_len = (uint32_t)hbuf.len;
+              doc->nodes[hb].flags |= MD_F_TEXT_POOL;
+              node_append(doc, parent, hb);
+            }
+          }
         }
         free(hbuf.data);
         i = j;
@@ -3179,7 +3411,8 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
       int ordered = 0, start_num = 1;
       char ldelim = 0;
       size_t mcols = 0, mbytes = 0;
-      if (parse_list_marker(trimmed, tlen, indent, &ordered, &ldelim,
+      if (depth < 32 &&
+          parse_list_marker(trimmed, tlen, indent, &ordered, &ldelim,
                             &start_num, &mcols, &mbytes)) {
         if (!in_para || ((!ordered || start_num == 1) && mbytes < tlen)) {
           if (in_para) {
@@ -3253,10 +3486,6 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                 tight = 0;
               size_t content_col = jind + jmc;
               size_t in = 0;
-              if (icap == 0) {
-                icap = 16;
-                ilines = malloc(icap * sizeof(*ilines));
-              }
               char **lallocs = nullptr;
               size_t lan = 0, lacap = 0;
               size_t mlen = 1;
@@ -3273,14 +3502,20 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
               LineView first_lv =
                   is_blank_line(after_marker.s, after_marker.len)
                       ? (LineView){"", 0, 0, 0}
-                      : strip_columns_alloc(after_marker, jmc - mlen, &lallocs,
-                                            &lan, &lacap);
+                      : strip_columns_alloc(doc, after_marker, jmc - mlen,
+                                            &lallocs, &lan, &lacap);
               int has_content = !is_blank_line(first_lv.s, first_lv.len);
               int last_was_para = line_can_lazy_continue(first_lv, 0);
-              ilines[in++] = first_lv;
+              if (doc->parse_error ||
+                  !push_line_view(doc, &ilines, &in, &icap, first_lv)) {
+                for (size_t la = 0; la < lan; la++)
+                  free(lallocs[la]);
+                free(lallocs);
+                break;
+              }
               j++;
               int item_had_blank = 0;
-              while (j < nlines) {
+              while (j < nlines && !doc->parse_error) {
                 if (is_blank_line(lines[j].s, lines[j].len)) {
                   if (!has_content)
                     break;
@@ -3295,13 +3530,13 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                     item_had_blank = 1;
                     last_was_para = 0;
                     while (j < k) {
-                      if (in == icap) {
-                        icap *= 2;
-                        ilines = realloc(ilines, icap * sizeof(*ilines));
-                      }
-                      ilines[in++] = (LineView){"", 0, 0, 0};
+                      if (!push_line_view(doc, &ilines, &in, &icap,
+                                          (LineView){"", 0, 0, 0}))
+                        break;
                       j++;
                     }
+                    if (doc->parse_error)
+                      break;
                     continue;
                   }
                   break;
@@ -3310,14 +3545,12 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                 size_t nind = count_indent_lv(lines[j], &nb);
                 if (nind >= content_col) {
                   has_content = 1;
-                  if (in == icap) {
-                    icap *= 2;
-                    ilines = realloc(ilines, icap * sizeof(*ilines));
-                  }
-                  LineView sl = strip_columns_alloc(lines[j], content_col,
+                  LineView sl = strip_columns_alloc(doc, lines[j], content_col,
                                                     &lallocs, &lan, &lacap);
+                  if (doc->parse_error ||
+                      !push_line_view(doc, &ilines, &in, &icap, sl))
+                    break;
                   last_was_para = line_can_lazy_continue(sl, 0);
-                  ilines[in++] = sl;
                   j++;
                 } else {
                   if (!has_content || !last_was_para || item_had_blank ||
@@ -3325,30 +3558,32 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                     break;
                   const char *nt = lines[j].s + nb;
                   size_t ntl = lines[j].len - nb;
-                  if (in == icap) {
-                    icap *= 2;
-                    ilines = realloc(ilines, icap * sizeof(*ilines));
-                  }
-                  ilines[in++] = (LineView){nt, ntl, 1, 0};
+                  if (!push_line_view(doc, &ilines, &in, &icap,
+                                      (LineView){nt, ntl, 1, 0}))
+                    break;
                   j++;
                 }
               }
-              uint32_t item = node_new(doc, MD_ITEM);
-              if (item != 0) {
-                doc->nodes[item].col =
-                    (uint8_t)(base_col +
-                              (content_col < 200 ? content_col : 200));
-                node_append(doc, lid, item);
-                int item_direct_blank = 0;
-                parse_blocks(doc, item, ilines, in, doc->nodes[item].col,
-                             file_path, collect_meta, depth + 1,
-                             &item_direct_blank);
-                if (item_direct_blank)
-                  tight = 0;
+              if (!doc->parse_error) {
+                uint32_t item = node_new(doc, MD_ITEM);
+                if (item != 0) {
+                  doc->nodes[item].col =
+                      (uint8_t)(base_col +
+                                (content_col < 200 ? content_col : 200));
+                  node_append(doc, lid, item);
+                  int item_direct_blank = 0;
+                  parse_blocks(doc, item, ilines, in, doc->nodes[item].col,
+                               file_path, collect_meta, depth + 1,
+                               &item_direct_blank);
+                  if (item_direct_blank)
+                    tight = 0;
+                }
               }
               for (size_t la = 0; la < lan; la++)
                 free(lallocs[la]);
               free(lallocs);
+              if (doc->parse_error)
+                break;
             }
             free(ilines);
             if (tight)
@@ -3390,7 +3625,9 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
     i++;
   }
 
-  if (pbuf.len > 0 || p_contiguous) {
+  if (pbuf.failed) {
+    doc->parse_error = true;
+  } else if (!doc->parse_error && (pbuf.len > 0 || p_contiguous)) {
     if (p_contiguous)
       finalize_paragraph(doc, parent, p_src_start,
                          (size_t)(p_src_end - p_src_start), 1, p_col);
@@ -3416,131 +3653,179 @@ static int line_def_offset(const char *s, size_t len) {
   return (int)i;
 }
 
-static void split_compact_deflist_paras(MdDoc *doc, uint32_t container) {
-  uint32_t cur = doc->nodes[container].first_child;
-  while (cur != 0) {
-    uint32_t next = doc->nodes[cur].next_sibling;
-    MdNodeType t = doc->nodes[cur].type;
-    if (t == MD_PARAGRAPH && doc->nodes[cur].text_len > 0) {
-      const char *s = md_text_ptr(doc, &doc->nodes[cur]);
-      size_t len = doc->nodes[cur].text_len;
-      int in_pool = (doc->nodes[cur].flags & MD_F_TEXT_POOL) != 0;
-      const char *nl = memchr(s, '\n', len);
-      uint32_t split_target = cur;
-      while (nl != nullptr) {
-        size_t rem = len - (size_t)(nl + 1 - s);
-        const char *next_nl = memchr(nl + 1, '\n', rem);
-        size_t line_len = next_nl ? (size_t)(next_nl - (nl + 1)) : rem;
-        if (line_def_offset(nl + 1, line_len) != -1) {
-          size_t left_len = (size_t)(nl - s);
-          doc->nodes[split_target].text_len = (uint32_t)left_len;
-          uint32_t dp = node_new(doc, MD_PARAGRAPH);
-          if (dp == 0)
-            break;
-          doc->nodes[dp].col = doc->nodes[split_target].col;
-          doc->nodes[dp].text_off =
-              doc->nodes[split_target].text_off + (uint32_t)left_len + 1;
-          doc->nodes[dp].text_len = (uint32_t)rem;
-          if (in_pool)
-            doc->nodes[dp].flags |= MD_F_TEXT_POOL;
-          doc->nodes[dp].next_sibling = doc->nodes[split_target].next_sibling;
-          doc->nodes[split_target].next_sibling = dp;
-          if (doc->nodes[container].last_child == split_target)
-            doc->nodes[container].last_child = dp;
-          split_target = dp;
-          s = md_text_ptr(doc, &doc->nodes[dp]);
-          len = doc->nodes[dp].text_len;
-          nl = memchr(s, '\n', len);
-          continue;
-        }
-        nl = next_nl;
-      }
-    } else if (t == MD_BLOCK_QUOTE || t == MD_LIST || t == MD_ITEM ||
-               t == MD_ADMONITION || t == MD_DD) {
-      split_compact_deflist_paras(doc, cur);
+static bool push_u32(MdDoc *doc, uint32_t **stack, size_t *sp, size_t *cap,
+                     uint32_t *stack_buf, uint32_t val) {
+  if (*sp == *cap) {
+    size_t nc = 0;
+    size_t bytes = 0;
+    uint32_t *ns = nullptr;
+    if (!ckd_mul(&nc, *cap, 2) && !ckd_mul(&bytes, nc, sizeof(**stack))) {
+      ns = (*stack == stack_buf) ? malloc(bytes) : realloc(*stack, bytes);
     }
-    cur = next;
+    if (ns == nullptr) {
+      doc->parse_error = true;
+      return false;
+    }
+    if (*stack == stack_buf)
+      memcpy(ns, stack_buf, (*sp) * sizeof(**stack));
+    *stack = ns;
+    *cap = nc;
   }
+  (*stack)[(*sp)++] = val;
+  return true;
 }
 
-static void group_deflists(MdDoc *doc, uint32_t container,
-                           const char *file_path, bool collect_meta,
-                           int depth) {
-  if (depth > 16)
-    return;
-  split_compact_deflist_paras(doc, container);
+static void split_compact_deflist_paras(MdDoc *doc, uint32_t root_container) {
+  uint32_t work_buf[64];
+  uint32_t *work = work_buf;
+  size_t wp = 0;
+  size_t wcap = sizeof(work_buf) / sizeof(work_buf[0]);
+  work[wp++] = root_container;
 
-  uint32_t prev = 0;
-  uint32_t cur = doc->nodes[container].first_child;
-  while (cur != 0) {
-    uint32_t nxt = doc->nodes[cur].next_sibling;
-    MdNodeType ct = doc->nodes[cur].type;
-    int next_is_def = 0;
-    if (ct == MD_PARAGRAPH && nxt != 0 &&
-        doc->nodes[nxt].type == MD_PARAGRAPH) {
-      const char *ns = md_text_ptr(doc, &doc->nodes[nxt]);
-      size_t nl = doc->nodes[nxt].text_len;
-      const char *eol = memchr(ns, '\n', nl);
-      if (line_def_offset(ns, eol ? (size_t)(eol - ns) : nl) != -1)
-        next_is_def = 1;
+  while (wp > 0 && !doc->parse_error) {
+    uint32_t container = work[--wp];
+    uint32_t cur = doc->nodes[container].first_child;
+    while (cur != 0 && !doc->parse_error) {
+      uint32_t next = doc->nodes[cur].next_sibling;
+      MdNodeType t = doc->nodes[cur].type;
+      if (t == MD_PARAGRAPH && doc->nodes[cur].text_len > 0) {
+        const char *s = md_text_ptr(doc, &doc->nodes[cur]);
+        size_t len = doc->nodes[cur].text_len;
+        int in_pool = (doc->nodes[cur].flags & MD_F_TEXT_POOL) != 0;
+        const char *nl = memchr(s, '\n', len);
+        uint32_t split_target = cur;
+        while (nl != nullptr) {
+          size_t rem = len - (size_t)(nl + 1 - s);
+          const char *next_nl = memchr(nl + 1, '\n', rem);
+          size_t line_len = next_nl ? (size_t)(next_nl - (nl + 1)) : rem;
+          if (line_def_offset(nl + 1, line_len) != -1) {
+            size_t left_len = (size_t)(nl - s);
+            doc->nodes[split_target].text_len = (uint32_t)left_len;
+            uint32_t dp = node_new(doc, MD_PARAGRAPH);
+            if (dp == 0)
+              break;
+            doc->nodes[dp].col = doc->nodes[split_target].col;
+            doc->nodes[dp].text_off =
+                doc->nodes[split_target].text_off + (uint32_t)left_len + 1;
+            doc->nodes[dp].text_len = (uint32_t)rem;
+            if (in_pool)
+              doc->nodes[dp].flags |= MD_F_TEXT_POOL;
+            doc->nodes[dp].next_sibling = doc->nodes[split_target].next_sibling;
+            doc->nodes[split_target].next_sibling = dp;
+            if (doc->nodes[container].last_child == split_target)
+              doc->nodes[container].last_child = dp;
+            split_target = dp;
+            s = md_text_ptr(doc, &doc->nodes[dp]);
+            len = doc->nodes[dp].text_len;
+            nl = memchr(s, '\n', len);
+            continue;
+          }
+          nl = next_nl;
+        }
+      } else if (t == MD_BLOCK_QUOTE || t == MD_LIST || t == MD_ITEM ||
+                 t == MD_ADMONITION || t == MD_DD) {
+        if (!push_u32(doc, &work, &wp, &wcap, work_buf, cur))
+          break;
+      }
+      cur = next;
     }
-    if (!next_is_def) {
-      if (ct == MD_BLOCK_QUOTE || ct == MD_LIST || ct == MD_ITEM ||
-          ct == MD_ADMONITION)
-        group_deflists(doc, cur, file_path, collect_meta, depth + 1);
-      prev = cur;
-      cur = nxt;
-      continue;
-    }
+  }
+  if (work != work_buf)
+    free(work);
+}
 
-    uint32_t dl = node_new(doc, MD_DEFLIST);
-    if (dl == 0)
-      return;
-    if (prev == 0)
-      doc->nodes[container].first_child = dl;
-    else
-      doc->nodes[prev].next_sibling = dl;
+static void group_deflists(MdDoc *doc, uint32_t root_container,
+                           const char *file_path, bool collect_meta) {
+  uint32_t work_buf[64];
+  uint32_t *work = work_buf;
+  size_t wp = 0;
+  size_t wcap = sizeof(work_buf) / sizeof(work_buf[0]);
+  work[wp++] = root_container;
 
-    uint32_t after = cur;
-    for (;;) {
-      uint32_t term = after;
-      uint8_t term_col = doc->nodes[term].col;
-      uint32_t def = doc->nodes[term].next_sibling;
-      uint32_t dt = node_new(doc, MD_DT);
-      if (dt == 0)
+  while (wp > 0 && !doc->parse_error) {
+    uint32_t container = work[--wp];
+    split_compact_deflist_paras(doc, container);
+    if (doc->parse_error)
+      break;
+
+    uint32_t prev = 0;
+    uint32_t cur = doc->nodes[container].first_child;
+    while (cur != 0 && !doc->parse_error) {
+      uint32_t nxt = doc->nodes[cur].next_sibling;
+      MdNodeType ct = doc->nodes[cur].type;
+      int next_is_def = 0;
+      if (ct == MD_PARAGRAPH && nxt != 0 &&
+          doc->nodes[nxt].type == MD_PARAGRAPH) {
+        const char *ns = md_text_ptr(doc, &doc->nodes[nxt]);
+        size_t nl = doc->nodes[nxt].text_len;
+        const char *eol = memchr(ns, '\n', nl);
+        if (line_def_offset(ns, eol ? (size_t)(eol - ns) : nl) != -1)
+          next_is_def = 1;
+      }
+      if (!next_is_def) {
+        if (ct == MD_BLOCK_QUOTE || ct == MD_LIST || ct == MD_ITEM ||
+            ct == MD_ADMONITION) {
+          if (!push_u32(doc, &work, &wp, &wcap, work_buf, cur))
+            break;
+        }
+        prev = cur;
+        cur = nxt;
+        continue;
+      }
+
+      uint32_t dl = node_new(doc, MD_DEFLIST);
+      if (dl == 0)
         break;
-      node_append(doc, dl, dt);
-      node_append(doc, dt, term);
-      after = def;
+      if (prev == 0)
+        doc->nodes[container].first_child = dl;
+      else
+        doc->nodes[prev].next_sibling = dl;
 
-      while (after != 0 && doc->nodes[after].type == MD_PARAGRAPH) {
-        const char *ds = md_text_ptr(doc, &doc->nodes[after]);
-        size_t dlen = doc->nodes[after].text_len;
-        const char *eol = memchr(ds, '\n', dlen);
-        int doff = line_def_offset(ds, eol ? (size_t)(eol - ds) : dlen);
-        if (doff == -1)
+      uint32_t after = cur;
+      for (;;) {
+        uint32_t term = after;
+        uint8_t term_col = doc->nodes[term].col;
+        uint32_t def = doc->nodes[term].next_sibling;
+        uint32_t dt = node_new(doc, MD_DT);
+        if (dt == 0)
           break;
-        uint8_t dd_col =
-            doc->nodes[after].col > 0 ? doc->nodes[after].col : term_col;
-        doc->nodes[after].text_off += (uint32_t)doff;
-        doc->nodes[after].text_len -= (uint32_t)doff;
+        node_append(doc, dl, dt);
+        node_append(doc, dt, term);
+        after = def;
 
-        uint32_t dd = node_new(doc, MD_DD);
-        if (dd == 0)
-          break;
-        node_append(doc, dl, dd);
-        uint32_t cont = doc->nodes[after].next_sibling;
-        node_append(doc, dd, after);
+        while (after != 0 && !doc->parse_error &&
+               doc->nodes[after].type == MD_PARAGRAPH) {
+          const char *ds = md_text_ptr(doc, &doc->nodes[after]);
+          size_t dlen = doc->nodes[after].text_len;
+          const char *eol = memchr(ds, '\n', dlen);
+          int doff = line_def_offset(ds, eol ? (size_t)(eol - ds) : dlen);
+          if (doff == -1)
+            break;
+          uint8_t dd_col =
+              doc->nodes[after].col > 0 ? doc->nodes[after].col : term_col;
+          doc->nodes[after].text_off += (uint32_t)doff;
+          doc->nodes[after].text_len -= (uint32_t)doff;
 
-        int absorbed_extra = 0;
-        while (cont != 0) {
-          uint32_t cont_next = doc->nodes[cont].next_sibling;
-          MdNodeType kt = doc->nodes[cont].type;
-          if (kt == MD_CODE_BLOCK && !(doc->nodes[cont].flags & MD_F_FENCED)) {
-            const char *ks_raw = md_text_ptr(doc, &doc->nodes[cont]);
-            size_t kl = doc->nodes[cont].text_len;
-            char *kcopy = malloc(kl + 1);
-            if (kcopy != nullptr) {
+          uint32_t dd = node_new(doc, MD_DD);
+          if (dd == 0)
+            break;
+          node_append(doc, dl, dd);
+          uint32_t cont = doc->nodes[after].next_sibling;
+          node_append(doc, dd, after);
+
+          int absorbed_extra = 0;
+          while (cont != 0 && !doc->parse_error) {
+            uint32_t cont_next = doc->nodes[cont].next_sibling;
+            MdNodeType kt = doc->nodes[cont].type;
+            if (kt == MD_CODE_BLOCK &&
+                !(doc->nodes[cont].flags & MD_F_FENCED)) {
+              const char *ks_raw = md_text_ptr(doc, &doc->nodes[cont]);
+              size_t kl = doc->nodes[cont].text_len;
+              char *kcopy = malloc(kl + 1);
+              if (kcopy == nullptr) {
+                doc->parse_error = true;
+                break;
+              }
               memcpy(kcopy, ks_raw, kl);
               kcopy[kl] = '\0';
               LineView *sub_lines = nullptr;
@@ -3549,52 +3834,59 @@ static void group_deflists(MdDoc *doc, uint32_t container,
               while (pos < kl) {
                 const char *nl2 = memchr(kcopy + pos, '\n', kl - pos);
                 size_t ll2 = nl2 ? (size_t)(nl2 - (kcopy + pos)) : (kl - pos);
-                if (sn == scap) {
-                  scap = scap == 0 ? 16 : scap * 2;
-                  sub_lines = realloc(sub_lines, scap * sizeof(*sub_lines));
-                }
-                sub_lines[sn++] = (LineView){kcopy + pos, ll2, 0, 0};
+                if (!push_line_view(doc, &sub_lines, &sn, &scap,
+                                    (LineView){kcopy + pos, ll2, 0, 0}))
+                  break;
                 pos = nl2 ? (size_t)(nl2 - kcopy) + 1 : kl;
               }
-              parse_blocks(doc, dd, sub_lines, sn, dd_col, file_path,
-                           collect_meta, depth + 1, nullptr);
+              if (!doc->parse_error) {
+                parse_blocks(doc, dd, sub_lines, sn, dd_col, file_path,
+                             collect_meta, 0, nullptr);
+              }
               free(sub_lines);
               free(kcopy);
+              if (doc->parse_error)
+                break;
+              absorbed_extra = 1;
+              cont = cont_next;
+            } else if (doc->nodes[cont].col > dd_col) {
+              node_append(doc, dd, cont);
+              absorbed_extra = 1;
+              cont = cont_next;
+            } else {
+              break;
             }
-            absorbed_extra = 1;
-            cont = cont_next;
-          } else if (doc->nodes[cont].col > dd_col) {
-            node_append(doc, dd, cont);
-            absorbed_extra = 1;
-            cont = cont_next;
-          } else {
-            break;
           }
+          /* Queue nested definition lists inside <dd> iteratively */
+          if (!doc->parse_error && absorbed_extra) {
+            if (!push_u32(doc, &work, &wp, &wcap, work_buf, dd))
+              break;
+          }
+          after = cont;
         }
-        /* Recursively group nested definition lists inside <dd> */
-        if (absorbed_extra)
-          group_deflists(doc, dd, file_path, collect_meta, depth + 1);
-        after = cont;
+
+        if (doc->parse_error || after == 0 ||
+            doc->nodes[after].type != MD_PARAGRAPH)
+          break;
+        uint32_t anext = doc->nodes[after].next_sibling;
+        if (anext == 0 || doc->nodes[anext].type != MD_PARAGRAPH)
+          break;
+        const char *ns = md_text_ptr(doc, &doc->nodes[anext]);
+        size_t nl = doc->nodes[anext].text_len;
+        const char *eol = memchr(ns, '\n', nl);
+        if (line_def_offset(ns, eol ? (size_t)(eol - ns) : nl) == -1)
+          break;
       }
 
-      if (after == 0 || doc->nodes[after].type != MD_PARAGRAPH)
-        break;
-      uint32_t anext = doc->nodes[after].next_sibling;
-      if (anext == 0 || doc->nodes[anext].type != MD_PARAGRAPH)
-        break;
-      const char *ns = md_text_ptr(doc, &doc->nodes[anext]);
-      size_t nl = doc->nodes[anext].text_len;
-      const char *eol = memchr(ns, '\n', nl);
-      if (line_def_offset(ns, eol ? (size_t)(eol - ns) : nl) == -1)
-        break;
+      doc->nodes[dl].next_sibling = after;
+      if (after == 0)
+        doc->nodes[container].last_child = dl;
+      prev = dl;
+      cur = after;
     }
-
-    doc->nodes[dl].next_sibling = after;
-    if (after == 0)
-      doc->nodes[container].last_child = dl;
-    prev = dl;
-    cur = after;
   }
+  if (work != work_buf)
+    free(work);
 }
 
 /* ---- Phase 2: Parse inlines for all leaf blocks ---- */
@@ -3602,7 +3894,7 @@ static void group_deflists(MdDoc *doc, uint32_t container,
 static void parse_all_inlines(MdDoc *doc, const char *file_path,
                               bool collect_meta) {
   uint32_t block_count = doc->nodes_len;
-  for (uint32_t id = 1; id < block_count; id++) {
+  for (uint32_t id = 1; id < block_count && !doc->parse_error; id++) {
     MdNodeType t = doc->nodes[id].type;
     if (t != MD_PARAGRAPH && t != MD_HEADING && t != MD_TABLE_CELL)
       continue;
@@ -3613,25 +3905,40 @@ static void parse_all_inlines(MdDoc *doc, const char *file_path,
     char *tmp_copy = nullptr;
     if (doc->nodes[id].flags & MD_F_TEXT_POOL) {
       tmp_copy = malloc(len + 1);
-      if (tmp_copy == nullptr)
-        continue;
+      if (tmp_copy == nullptr) {
+        doc->parse_error = true;
+        return;
+      }
       memcpy(tmp_copy, s, len);
       tmp_copy[len] = '\0';
       s = tmp_copy;
     }
     parse_inlines_range(doc, id, s, s + len, file_path, collect_meta);
     free(tmp_copy);
+    if (doc->parse_error)
+      return;
 
     if (collect_meta && t == MD_HEADING && doc->nodes[id].aux_len > 0 &&
         doc->title == nullptr) {
       char *tbuf = nullptr;
       size_t tlen = 0, tcap = 0;
-      extract_plain_title_rec(doc, id, &tbuf, &tlen, &tcap);
+      extract_plain_title(doc, id, &tbuf, &tlen, &tcap);
+      if (doc->parse_error) {
+        free(tbuf);
+        return;
+      }
       doc->title = tbuf != nullptr ? tbuf : calloc(1, 1);
+      if (doc->title == nullptr) {
+        doc->parse_error = true;
+        return;
+      }
     }
   }
-  if (collect_meta && doc->title == nullptr)
+  if (!doc->parse_error && collect_meta && doc->title == nullptr) {
     doc->title = calloc(1, 1);
+    if (doc->title == nullptr)
+      doc->parse_error = true;
+  }
 }
 
 /* ---- Public API ---- */
@@ -3686,14 +3993,18 @@ int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
     if (ll > 0 && data[pos + ll - 1] == '\r')
       ll--;
     if (nlines == lcap) {
-      lcap *= 2;
-      LineView *nlv = realloc(lines, lcap * sizeof(*nlv));
+      size_t nlcap = 0;
+      size_t lbytes = 0;
+      LineView *nlv = nullptr;
+      if (!ckd_mul(&nlcap, lcap, 2) && !ckd_mul(&lbytes, nlcap, sizeof(*nlv)))
+        nlv = realloc(lines, lbytes);
       if (nlv == nullptr) {
         free(lines);
         md_doc_free(doc);
         return -1;
       }
       lines = nlv;
+      lcap = nlcap;
     }
     lines[nlines++] = (LineView){data + pos, ll, 0, 0};
     pos = nl ? (size_t)(nl - data) + 1 : len;
@@ -3703,11 +4014,13 @@ int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
                nullptr);
   free(lines);
 
-  if (doc->has_deflist)
-    group_deflists(doc, root, file_path, collect_meta, 0);
+  if (!doc->parse_error && doc->has_deflist)
+    group_deflists(doc, root, file_path, collect_meta);
 
-  parse_all_inlines(doc, file_path, collect_meta);
-  if (doc->anchor_overflow) {
+  if (!doc->parse_error)
+    parse_all_inlines(doc, file_path, collect_meta);
+
+  if (doc->anchor_overflow || doc->parse_error) {
     md_doc_free(doc);
     return -1;
   }
@@ -3721,6 +4034,7 @@ int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
   struct stat st;
   char *buf = nullptr;
   size_t total = 0;
+  bool short_read = false;
   if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 0) {
     size_t sz = (size_t)st.st_size;
     buf = malloc(sz + 1);
@@ -3734,6 +4048,8 @@ int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
         break;
       total += n;
     }
+    if (total != sz)
+      short_read = true;
     buf[total] = '\0';
   } else {
     size_t cap = 4096;
@@ -3744,14 +4060,20 @@ int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
     }
     for (;;) {
       if (total + 4096 + 1 > cap) {
-        cap *= 2;
-        char *nb = realloc(buf, cap);
+        size_t ncap = 0;
+        if (ckd_mul(&ncap, cap, 2)) {
+          free(buf);
+          fclose(f);
+          return -1;
+        }
+        char *nb = realloc(buf, ncap);
         if (nb == nullptr) {
           free(buf);
           fclose(f);
           return -1;
         }
         buf = nb;
+        cap = ncap;
       }
       size_t n = fread(buf + total, 1, 4096, f);
       total += n;
@@ -3760,7 +4082,7 @@ int md_parse_file(MdDoc *doc, const char *file_path, bool collect_meta) {
     }
     buf[total] = '\0';
   }
-  bool err = ferror(f) != 0;
+  bool err = short_read || ferror(f) != 0;
   if (fclose(f) != 0 || err) {
     free(buf);
     return -1;

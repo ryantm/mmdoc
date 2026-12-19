@@ -124,6 +124,7 @@ typedef struct {
   bool has_code_block;
   bool has_deflist;
   bool anchor_overflow;
+  bool parse_error;
   char *title;
   Array anchors;
 } MdDoc;

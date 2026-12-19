@@ -31,6 +31,15 @@ typedef struct {
 
 void chapter_outputs_free(ChapterOutputs *out);
 
+typedef struct {
+  MmdocBuf html;
+  size_t *url_slots;
+  size_t url_slots_used;
+  bool has_code_block;
+} MmdocTocHtml;
+
+void mmdoc_toc_html_free(MmdocTocHtml *toc);
+
 /* Returns code-block presence (0/1), or -1 on input/output failure. */
 [[nodiscard]] int mmdoc_render_to_buf(const char *file_path, render_type type,
                                       AnchorLocationArray anchor_locations,
@@ -42,6 +51,15 @@ void chapter_outputs_free(ChapterOutputs *out);
                                     AnchorLocationArray anchor_locations,
                                     const char *multipage_url);
 
+[[nodiscard]] int mmdoc_render_toc_single(const char *file_path,
+                                          FILE *output_file,
+                                          AnchorLocationArray anchor_locations);
+
+[[nodiscard]] int
+mmdoc_render_toc_multipage(const char *file_path,
+                           AnchorLocationArray anchor_locations,
+                           MmdocTocHtml *out_toc);
+
 /* Render all outputs (Markdown, search JSON, single HTML, multi HTML) for one
  * chapter from a single already-parsed MdDoc. */
 [[nodiscard]] int
@@ -49,3 +67,9 @@ mmdoc_render_chapter_from_mddoc(const MdDoc *doc, const AnchorLocation *chapter,
                                 AnchorLocationArray *anchors,
                                 AnchorLocationArray *chapters_by_source,
                                 MmdocBuf *scratch_plain, ChapterOutputs *out);
+
+[[nodiscard]] int
+mmdoc_render_chapter_for_site(const MdDoc *doc, const AnchorLocation *chapter,
+                              AnchorLocationArray *anchors,
+                              AnchorLocationArray *chapters_by_source,
+                              MmdocBuf *scratch_plain, ChapterOutputs *out);

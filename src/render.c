@@ -249,6 +249,11 @@ typedef struct {
 } HtmlPatch;
 
 typedef struct {
+  char name[32];
+  size_t len;
+} RawHtmlTag;
+
+typedef struct {
   const MdDoc *doc;
   MmdocBuf *html;
   MmdocBuf *plain;
@@ -260,12 +265,31 @@ typedef struct {
   const char *heading_prefix;     /* heading/admonition anchor prefix */
   int dual_mode;
   int print_warnings_stderr;
+  int balance_raw_html;
+  int record_current_page_slots;
+  int in_anchor;
   HtmlPatch *patches;
   size_t patches_used;
   size_t patches_cap;
   size_t patches_extra_bytes;
+  size_t *url_slots;
+  size_t url_slots_used;
+  size_t url_slots_cap;
+  RawHtmlTag *raw_tags;
+  size_t raw_tags_used;
+  size_t raw_tags_cap;
+  size_t raw_scope_base;
   int failed;
 } HtmlWriter;
+
+static void html_writer_free_scratch(HtmlWriter *w) {
+  free(w->patches);
+  free(w->raw_tags);
+  w->patches = nullptr;
+  w->raw_tags = nullptr;
+  w->patches_used = w->patches_cap = 0;
+  w->raw_tags_used = w->raw_tags_cap = 0;
+}
 
 static void html_push_patch(HtmlWriter *w, size_t offset, const char *prefix) {
   if (!w->dual_mode || prefix == nullptr || prefix[0] == '\0')
@@ -285,11 +309,326 @@ static void html_push_patch(HtmlWriter *w, size_t offset, const char *prefix) {
   w->patches_extra_bytes += len;
 }
 
-static void render_alt_text(const MdDoc *doc, uint32_t node_id, MmdocBuf *out,
-                            int *failed) {
-  for (uint32_t c = doc->nodes[node_id].first_child; !*failed && c != 0;
-       c = doc->nodes[c].next_sibling) {
+static void html_push_url_slot(HtmlWriter *w, size_t offset) {
+  if (!w->record_current_page_slots)
+    return;
+  if (w->url_slots_used == w->url_slots_cap) {
+    size_t nc = w->url_slots_cap == 0 ? 16 : w->url_slots_cap * 2;
+    size_t *tmp = realloc(w->url_slots, nc * sizeof(*tmp));
+    if (tmp == nullptr) {
+      w->failed = 1;
+      return;
+    }
+    w->url_slots = tmp;
+    w->url_slots_cap = nc;
+  }
+  w->url_slots[w->url_slots_used++] = offset;
+}
+
+static bool html_tag_is_void(const char *name, size_t len) {
+  static const char *const void_tags[] = {
+      "area",  "base", "br",   "col",   "embed",  "hr",    "img",
+      "input", "link", "meta", "param", "source", "track", "wbr",
+  };
+  for (size_t i = 0; i < sizeof(void_tags) / sizeof(void_tags[0]); i++) {
+    if (strlen(void_tags[i]) == len && memcmp(void_tags[i], name, len) == 0)
+      return true;
+  }
+  return false;
+}
+
+static bool html_tag_breaks_envelope(const char *name, size_t len) {
+  static const char *const envelope_tags[] = {
+      "html", "head", "body", "main", "title", "base", "meta", "link",
+  };
+  for (size_t i = 0; i < sizeof(envelope_tags) / sizeof(envelope_tags[0]);
+       i++) {
+    if (strlen(envelope_tags[i]) == len &&
+        memcmp(envelope_tags[i], name, len) == 0)
+      return true;
+  }
+  return false;
+}
+
+static void html_push_raw_tag(HtmlWriter *w, const char *name, size_t len) {
+  if (len == 0 || len >= sizeof(w->raw_tags[0].name))
+    return;
+  if (w->raw_tags_used == w->raw_tags_cap) {
+    size_t nc = w->raw_tags_cap == 0 ? 16 : w->raw_tags_cap * 2;
+    RawHtmlTag *tmp = realloc(w->raw_tags, nc * sizeof(*tmp));
+    if (tmp == nullptr) {
+      w->failed = 1;
+      return;
+    }
+    w->raw_tags = tmp;
+    w->raw_tags_cap = nc;
+  }
+  memcpy(w->raw_tags[w->raw_tags_used].name, name, len);
+  w->raw_tags[w->raw_tags_used].name[len] = '\0';
+  w->raw_tags[w->raw_tags_used].len = len;
+  w->raw_tags_used++;
+}
+
+static void html_close_raw_tags_to(HtmlWriter *w, size_t target_depth) {
+  if (!w->balance_raw_html)
+    return;
+  while (!w->failed && w->raw_tags_used > target_depth) {
+    const RawHtmlTag *t = &w->raw_tags[--w->raw_tags_used];
+    if (buf_append(w->html, "</", 2) != 0 ||
+        buf_append(w->html, t->name, t->len) != 0 ||
+        buf_append_char(w->html, '>') != 0) {
+      w->failed = 1;
+      return;
+    }
+  }
+}
+
+static void html_emit_raw_balanced(HtmlWriter *w, const char *p, size_t len,
+                                   size_t scope_base) {
+  if (!w->balance_raw_html) {
+    if (buf_append(w->html, p, len) != 0)
+      w->failed = 1;
+    return;
+  }
+  size_t i = 0;
+  while (i < len && !w->failed) {
+    if (p[i] != '<') {
+      size_t run = i;
+      while (i < len && p[i] != '<')
+        i++;
+      if (buf_append(w->html, p + run, i - run) != 0)
+        w->failed = 1;
+      continue;
+    }
+    /* HTML comment <!-- ... --> */
+    if (i + 4 <= len && memcmp(p + i, "<!--", 4) == 0) {
+      size_t j = i + 4;
+      size_t end_pos = 0;
+      while (j + 2 < len) {
+        if (p[j] == '-' && p[j + 1] == '-' && p[j + 2] == '>') {
+          end_pos = j + 3;
+          break;
+        }
+        j++;
+      }
+      if (end_pos > 0) {
+        if (buf_append(w->html, p + i, end_pos - i) != 0)
+          w->failed = 1;
+        i = end_pos;
+      } else {
+        if (buf_append_html_escaped(w->html, p + i, 1, 0) != 0)
+          w->failed = 1;
+        i++;
+      }
+      continue;
+    }
+    /* Declarations / PI / CDATA inside body: escape '<' */
+    if (i + 1 < len && (p[i + 1] == '!' || p[i + 1] == '?')) {
+      if (buf_append_html_escaped(w->html, "<", 1, 0) != 0)
+        w->failed = 1;
+      i++;
+      continue;
+    }
+    /* Closing tag </name ...> */
+    if (i + 2 < len && p[i + 1] == '/' && isalpha((unsigned char)p[i + 2])) {
+      size_t ns = i + 2;
+      size_t ne = ns;
+      char lname[32];
+      size_t llen = 0;
+      while (ne < len && (isalnum((unsigned char)p[ne]) || p[ne] == '-')) {
+        if (llen + 1 < sizeof(lname))
+          lname[llen++] = (char)tolower((unsigned char)p[ne]);
+        ne++;
+      }
+      lname[llen] = '\0';
+      size_t j = ne;
+      while (j < len && isspace((unsigned char)p[j]))
+        j++;
+      if (j < len && p[j] == '>') {
+        size_t tag_end = j + 1;
+        /* Search open raw tags down to scope_base */
+        size_t match = w->raw_tags_used;
+        for (size_t k = w->raw_tags_used; k > scope_base; k--) {
+          if (w->raw_tags[k - 1].len == llen &&
+              memcmp(w->raw_tags[k - 1].name, lname, llen) == 0) {
+            match = k - 1;
+            break;
+          }
+        }
+        if (match < w->raw_tags_used) {
+          html_close_raw_tags_to(w, match + 1);
+          w->raw_tags_used = match;
+          if (!w->failed && buf_append(w->html, p + i, tag_end - i) != 0)
+            w->failed = 1;
+        } else {
+          /* Unmatched closing tag: escape to prevent envelope breakout */
+          if (buf_append_html_escaped(w->html, p + i, tag_end - i, 0) != 0)
+            w->failed = 1;
+        }
+        i = tag_end;
+        continue;
+      }
+      if (buf_append_html_escaped(w->html, "<", 1, 0) != 0)
+        w->failed = 1;
+      i++;
+      continue;
+    }
+    /* Opening tag <name ...> */
+    if (i + 1 < len && isalpha((unsigned char)p[i + 1])) {
+      size_t ns = i + 1;
+      size_t ne = ns;
+      char lname[32];
+      size_t llen = 0;
+      while (ne < len && (isalnum((unsigned char)p[ne]) || p[ne] == '-')) {
+        if (llen + 1 < sizeof(lname))
+          lname[llen++] = (char)tolower((unsigned char)p[ne]);
+        ne++;
+      }
+      lname[llen] = '\0';
+      /* Find closing '>' respecting quoted attribute values */
+      size_t j = ne;
+      char quote = 0;
+      while (j < len) {
+        if (quote != 0) {
+          if (p[j] == quote)
+            quote = 0;
+        } else if (p[j] == '"' || p[j] == '\'') {
+          quote = p[j];
+        } else if (p[j] == '>') {
+          break;
+        }
+        j++;
+      }
+      if (j < len && p[j] == '>') {
+        size_t tag_end = j + 1;
+        bool self_closing = (j > ne && p[j - 1] == '/');
+        bool is_nested_a = false;
+        if (llen == 1 && lname[0] == 'a') {
+          if (w->in_anchor) {
+            is_nested_a = true;
+          } else {
+            for (size_t k = 0; k < w->raw_tags_used; k++) {
+              if (w->raw_tags[k].len == 1 && w->raw_tags[k].name[0] == 'a') {
+                is_nested_a = true;
+                break;
+              }
+            }
+          }
+        }
+        if (html_tag_breaks_envelope(lname, llen) || is_nested_a) {
+          if (buf_append_html_escaped(w->html, p + i, tag_end - i, 0) != 0)
+            w->failed = 1;
+        } else {
+          if (buf_append(w->html, p + i, tag_end - i) != 0)
+            w->failed = 1;
+          if (!w->failed && !self_closing && !html_tag_is_void(lname, llen))
+            html_push_raw_tag(w, lname, llen);
+        }
+        i = tag_end;
+        continue;
+      }
+    }
+    if (buf_append_html_escaped(w->html, "<", 1, 0) != 0)
+      w->failed = 1;
+    i++;
+  }
+}
+
+static bool html_inline_has_anchor_tag(const char *p, size_t len) {
+  for (size_t i = 0; i + 2 < len; i++) {
+    if (p[i] != '<')
+      continue;
+    size_t k = i + 1;
+    if (p[k] == '/')
+      k++;
+    if (k < len && (p[k] == 'a' || p[k] == 'A')) {
+      size_t next = k + 1;
+      if (next >= len || isspace((unsigned char)p[next]) || p[next] == '>' ||
+          p[next] == '/')
+        return true;
+    }
+  }
+  return false;
+}
+
+static bool subtree_has_link(const MdDoc *doc, uint32_t root_id) {
+  uint32_t stack_buf[64];
+  uint32_t *stack = stack_buf;
+  size_t sp = 0;
+  size_t cap = sizeof(stack_buf) / sizeof(stack_buf[0]);
+  bool found = false;
+
+  if (doc->nodes[root_id].first_child != 0)
+    stack[sp++] = doc->nodes[root_id].first_child;
+
+  while (sp > 0) {
+    uint32_t c = stack[--sp];
     const MdNode *n = &doc->nodes[c];
+    if (n->type == MD_LINK ||
+        (n->type == MD_HTML_INLINE &&
+         html_inline_has_anchor_tag(md_text_ptr(doc, n), n->text_len))) {
+      found = true;
+      break;
+    }
+    uint32_t to_push[2] = {n->next_sibling, n->first_child};
+    for (int t = 0; t < 2; t++) {
+      if (to_push[t] == 0)
+        continue;
+      if (sp == cap) {
+        size_t nc = cap * 2;
+        uint32_t *ns = (stack == stack_buf)
+                           ? malloc(nc * sizeof(*stack))
+                           : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          found = true; /* fail safe: avoid nested <a> */
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
+      }
+      stack[sp++] = to_push[t];
+    }
+    if (found)
+      break;
+  }
+
+  if (stack != stack_buf)
+    free(stack);
+  return found;
+}
+
+static void render_alt_text(const MdDoc *doc, uint32_t root_id, MmdocBuf *out,
+                            int *failed) {
+  uint32_t stack_buf[64];
+  uint32_t *stack = stack_buf;
+  size_t sp = 0;
+  size_t cap = sizeof(stack_buf) / sizeof(stack_buf[0]);
+
+  if (doc->nodes[root_id].first_child != 0)
+    stack[sp++] = doc->nodes[root_id].first_child;
+
+  while (sp > 0 && !*failed) {
+    uint32_t c = stack[--sp];
+    const MdNode *n = &doc->nodes[c];
+    if (n->next_sibling != 0) {
+      if (sp == cap) {
+        size_t nc = cap * 2;
+        uint32_t *ns = (stack == stack_buf)
+                           ? malloc(nc * sizeof(*stack))
+                           : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          *failed = 1;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
+      }
+      stack[sp++] = n->next_sibling;
+    }
     if (n->type == MD_TEXT || n->type == MD_CODE) {
       if (buf_append_html_escaped(out, md_text_ptr(doc, n), n->text_len, 0) !=
           0)
@@ -298,239 +637,396 @@ static void render_alt_text(const MdDoc *doc, uint32_t node_id, MmdocBuf *out,
       if (buf_append_char(out, '\n') != 0)
         *failed = 1;
     } else if (n->first_child != 0) {
-      render_alt_text(doc, c, out, failed);
+      if (sp == cap) {
+        size_t nc = cap * 2;
+        uint32_t *ns = (stack == stack_buf)
+                           ? malloc(nc * sizeof(*stack))
+                           : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          *failed = 1;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
+      }
+      stack[sp++] = n->first_child;
     }
   }
+  if (stack != stack_buf)
+    free(stack);
 }
 
-static void html_render_inlines(HtmlWriter *w, uint32_t parent);
+typedef struct {
+  uint32_t id;
+  uint8_t exiting;
+  uint8_t saved_in_anchor;
+  size_t raw_scope_base;
+} InlineFrame;
 
-static void html_render_inline(HtmlWriter *w, uint32_t id) {
+static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
   if (w->failed)
     return;
   const MdDoc *doc = w->doc;
-  const MdNode *n = &doc->nodes[id];
-  switch (n->type) {
-  case MD_TEXT: {
-    const char *p = md_text_ptr(doc, n);
-    if (buf_append_html_escaped(w->html, p, n->text_len, 0) != 0) {
-      w->failed = 1;
-      return;
-    }
-    if (w->plain != nullptr && n->text_len > 0 &&
-        buf_append(w->plain, p, n->text_len) != 0)
-      w->failed = 1;
-    break;
-  }
-  case MD_CODE: {
-    const char *p = md_text_ptr(doc, n);
-    if (buf_append(w->html, "<code>", 6) != 0 ||
-        buf_append_html_escaped(w->html, p, n->text_len, 0) != 0 ||
-        buf_append(w->html, "</code>", 7) != 0) {
-      w->failed = 1;
-      return;
-    }
-    if (w->plain != nullptr && n->text_len > 0 &&
-        buf_append(w->plain, p, n->text_len) != 0)
-      w->failed = 1;
-    break;
-  }
-  case MD_SOFTBREAK:
-    if (buf_append_char(w->html, '\n') != 0) {
-      w->failed = 1;
-      return;
-    }
-    if (w->plain != nullptr && w->plain->len > 0 &&
-        w->plain->data[w->plain->len - 1] != '\n' &&
-        w->plain->data[w->plain->len - 1] != ' ' &&
-        buf_append_char(w->plain, ' ') != 0)
-      w->failed = 1;
-    break;
-  case MD_LINEBREAK:
-    if (buf_append(w->html, "<br />\n", 7) != 0) {
-      w->failed = 1;
-      return;
-    }
-    if (w->plain != nullptr && w->plain->len > 0 &&
-        w->plain->data[w->plain->len - 1] != '\n' &&
-        w->plain->data[w->plain->len - 1] != ' ' &&
-        buf_append_char(w->plain, ' ') != 0)
-      w->failed = 1;
-    break;
-  case MD_EMPH:
-    if (buf_append(w->html, "<em>", 4) != 0) {
-      w->failed = 1;
-      return;
-    }
-    html_render_inlines(w, id);
-    if (!w->failed && buf_append(w->html, "</em>", 5) != 0)
-      w->failed = 1;
-    break;
-  case MD_STRONG:
-    if (buf_append(w->html, "<strong>", 8) != 0) {
-      w->failed = 1;
-      return;
-    }
-    html_render_inlines(w, id);
-    if (!w->failed && buf_append(w->html, "</strong>", 9) != 0)
-      w->failed = 1;
-    break;
-  case MD_HTML_INLINE: {
-    const char *p = md_text_ptr(doc, n);
-    if (buf_append(w->html, p, n->text_len) != 0)
-      w->failed = 1;
-    break;
-  }
-  case MD_SPAN: {
-    const char *anc = md_aux_ptr(doc, n);
-    if (buf_append(w->html, "<span id='", 10) != 0 ||
-        buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
-        buf_append(w->html, "'>", 2) != 0) {
-      w->failed = 1;
-      return;
-    }
-    html_render_inlines(w, id);
-    if (!w->failed && buf_append(w->html, "</span>", 7) != 0)
-      w->failed = 1;
-    break;
-  }
-  case MD_LINK: {
-    const char *url = md_aux_ptr(doc, n);
-    size_t ulen = n->aux_len;
-    const char *auto_title = nullptr;
-    const char *multi_prefix = nullptr;
+  size_t parent_scope = w->raw_tags_used;
+  InlineFrame stack_buf[64];
+  InlineFrame *stack = stack_buf;
+  size_t sp = 0;
+  size_t cap = sizeof(stack_buf) / sizeof(stack_buf[0]);
 
-    if (ulen > 0 && url[0] == '#' &&
-        (w->dual_mode || w->fixed_multi_prefix != nullptr ||
-         (w->anchors != nullptr && w->anchors->used > 0))) {
-      char stack_key[256];
-      char *key = ulen < sizeof(stack_key) ? stack_key : malloc(ulen + 1);
-      if (key != nullptr) {
-        memcpy(key, url, ulen);
-        key[ulen] = '\0';
-        AnchorLocation *target = (w->anchors != nullptr && w->anchors->used > 0)
-                                     ? find_anchor_location(w->anchors, key)
-                                     : nullptr;
-        if (target != nullptr) {
-          if (n->first_child == 0 && target->title[0] != '\0')
-            auto_title = target->title;
-          multi_prefix = target->multipage_url;
-        } else if (w->dual_mode || w->fixed_multi_prefix != nullptr) {
-          const char *fp = w->chapter != nullptr ? w->chapter->file_path
-                                                 : w->input_file_path;
-          if (w->warnings != nullptr && fp != nullptr) {
-            size_t wl = ulen + strlen(fp) + 64;
-            char *wb = malloc(wl);
-            if (wb != nullptr) {
-              int wn = snprintf(wb, wl,
-                                "Anchor \"%s\" referenced in %s not found.\n",
-                                key, fp);
-              if (wn > 0)
-                buf_append(w->warnings, wb, (size_t)wn);
-              free(wb);
-            }
-          } else if (w->print_warnings_stderr && fp != nullptr) {
-            fprintf(stderr, "Anchor \"%s\" referenced in %s not found.\n", key,
-                    fp);
-          }
-          multi_prefix =
-              w->chapter ? w->chapter->multipage_url : w->fixed_multi_prefix;
+  if (doc->nodes[parent].first_child != 0) {
+    stack[sp++] = (InlineFrame){
+        .id = doc->nodes[parent].first_child,
+        .exiting = 0,
+        .saved_in_anchor = (uint8_t)w->in_anchor,
+        .raw_scope_base = parent_scope,
+    };
+  }
+
+  while (sp > 0 && !w->failed) {
+    InlineFrame f = stack[--sp];
+    const MdNode *n = &doc->nodes[f.id];
+
+    if (f.exiting) {
+      html_close_raw_tags_to(w, f.raw_scope_base);
+      w->in_anchor = f.saved_in_anchor;
+      if (!w->failed) {
+        const char *close_tag = nullptr;
+        size_t close_len = 0;
+        switch (n->type) {
+        case MD_EMPH:
+          close_tag = "</em>";
+          close_len = 5;
+          break;
+        case MD_STRONG:
+          close_tag = "</strong>";
+          close_len = 9;
+          break;
+        case MD_SPAN:
+          close_tag = "</span>";
+          close_len = 7;
+          break;
+        case MD_LINK:
+          close_tag = "</a>";
+          close_len = 4;
+          break;
+        default:
+          break;
         }
-        if (key != stack_key)
-          free(key);
+        if (close_tag != nullptr &&
+            buf_append(w->html, close_tag, close_len) != 0)
+          w->failed = 1;
       }
+      continue;
     }
 
-    if (buf_append(w->html, "<a href=\"", 9) != 0) {
-      w->failed = 1;
-      return;
-    }
-    if (multi_prefix != nullptr) {
-      if (w->dual_mode) {
-        html_push_patch(w, w->html->len, multi_prefix);
-      } else if (w->fixed_multi_prefix != nullptr &&
-                 buf_append_str(w->html, multi_prefix) != 0) {
-        w->failed = 1;
-        return;
+    /* Push next sibling so it runs after this node finishes */
+    if (n->next_sibling != 0) {
+      if (sp == cap) {
+        size_t nc = cap * 2;
+        InlineFrame *ns = (stack == stack_buf)
+                              ? malloc(nc * sizeof(*stack))
+                              : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          w->failed = 1;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
       }
+      stack[sp++] = (InlineFrame){
+          .id = n->next_sibling,
+          .exiting = 0,
+          .saved_in_anchor = (uint8_t)w->in_anchor,
+          .raw_scope_base = f.raw_scope_base,
+      };
     }
-    if (buf_append_href(w->html, url, ulen) != 0 ||
-        buf_append_char(w->html, '"') != 0) {
-      w->failed = 1;
-      return;
-    }
-    const MdExtra *ex = md_find_extra(doc, id);
-    if (ex != nullptr && ex->str_len > 0) {
-      const char *ts = ex->str_in_pool ? (doc->pool + ex->str_off)
-                                       : (doc->src + ex->str_off);
-      if (buf_append(w->html, " title=\"", 8) != 0 ||
-          buf_append_html_escaped(w->html, ts, ex->str_len, 0) != 0 ||
-          buf_append_char(w->html, '"') != 0) {
-        w->failed = 1;
-        return;
-      }
-    }
-    if (buf_append_char(w->html, '>') != 0) {
-      w->failed = 1;
-      return;
-    }
-    if (auto_title != nullptr) {
-      size_t tl = strlen(auto_title);
-      if (buf_append_html_escaped(w->html, auto_title, tl, 0) != 0) {
-        w->failed = 1;
-        return;
-      }
-      if (w->plain != nullptr && buf_append(w->plain, auto_title, tl) != 0) {
-        w->failed = 1;
-        return;
-      }
-    } else {
-      html_render_inlines(w, id);
-    }
-    if (!w->failed && buf_append(w->html, "</a>", 4) != 0)
-      w->failed = 1;
-    break;
-  }
-  case MD_IMAGE: {
-    const char *url = md_aux_ptr(doc, n);
-    if (buf_append(w->html, "<img src=\"", 10) != 0 ||
-        buf_append_href(w->html, url, n->aux_len) != 0 ||
-        buf_append(w->html, "\" alt=\"", 7) != 0) {
-      w->failed = 1;
-      return;
-    }
-    render_alt_text(doc, id, w->html, &w->failed);
-    if (w->failed)
-      return;
-    if (buf_append_char(w->html, '"') != 0) {
-      w->failed = 1;
-      return;
-    }
-    const MdExtra *ex = md_find_extra(doc, id);
-    if (ex != nullptr && ex->str_len > 0) {
-      const char *ts = ex->str_in_pool ? (doc->pool + ex->str_off)
-                                       : (doc->src + ex->str_off);
-      if (buf_append(w->html, " title=\"", 8) != 0 ||
-          buf_append_html_escaped(w->html, ts, ex->str_len, 0) != 0 ||
-          buf_append_char(w->html, '"') != 0) {
-        w->failed = 1;
-        return;
-      }
-    }
-    if (buf_append(w->html, " />", 3) != 0)
-      w->failed = 1;
-    break;
-  }
-  default:
-    break;
-  }
-}
 
-static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
-  for (uint32_t c = w->doc->nodes[parent].first_child; !w->failed && c != 0;
-       c = w->doc->nodes[c].next_sibling) {
-    html_render_inline(w, c);
+    switch (n->type) {
+    case MD_TEXT: {
+      const char *p = md_text_ptr(doc, n);
+      if (buf_append_html_escaped(w->html, p, n->text_len, 0) != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (w->plain != nullptr && n->text_len > 0 &&
+          buf_append(w->plain, p, n->text_len) != 0)
+        w->failed = 1;
+      break;
+    }
+    case MD_CODE: {
+      const char *p = md_text_ptr(doc, n);
+      if (buf_append(w->html, "<code>", 6) != 0 ||
+          buf_append_html_escaped(w->html, p, n->text_len, 0) != 0 ||
+          buf_append(w->html, "</code>", 7) != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (w->plain != nullptr && n->text_len > 0 &&
+          buf_append(w->plain, p, n->text_len) != 0)
+        w->failed = 1;
+      break;
+    }
+    case MD_SOFTBREAK:
+      if (buf_append_char(w->html, '\n') != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (w->plain != nullptr && w->plain->len > 0 &&
+          w->plain->data[w->plain->len - 1] != '\n' &&
+          w->plain->data[w->plain->len - 1] != ' ' &&
+          buf_append_char(w->plain, ' ') != 0)
+        w->failed = 1;
+      break;
+    case MD_LINEBREAK:
+      if (buf_append(w->html, "<br />\n", 7) != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (w->plain != nullptr && w->plain->len > 0 &&
+          w->plain->data[w->plain->len - 1] != '\n' &&
+          w->plain->data[w->plain->len - 1] != ' ' &&
+          buf_append_char(w->plain, ' ') != 0)
+        w->failed = 1;
+      break;
+    case MD_HTML_INLINE: {
+      const char *p = md_text_ptr(doc, n);
+      html_emit_raw_balanced(w, p, n->text_len, f.raw_scope_base);
+      break;
+    }
+    case MD_EMPH:
+    case MD_STRONG:
+    case MD_SPAN: {
+      if (n->type == MD_EMPH) {
+        if (buf_append(w->html, "<em>", 4) != 0) {
+          w->failed = 1;
+          break;
+        }
+      } else if (n->type == MD_STRONG) {
+        if (buf_append(w->html, "<strong>", 8) != 0) {
+          w->failed = 1;
+          break;
+        }
+      } else {
+        const char *anc = md_aux_ptr(doc, n);
+        if (buf_append(w->html, "<span id='", 10) != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "'>", 2) != 0) {
+          w->failed = 1;
+          break;
+        }
+      }
+      size_t child_scope = w->raw_tags_used;
+      if (sp + 2 > cap) {
+        size_t nc = cap * 2;
+        while (nc < sp + 2)
+          nc *= 2;
+        InlineFrame *ns = (stack == stack_buf)
+                              ? malloc(nc * sizeof(*stack))
+                              : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          w->failed = 1;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
+      }
+      stack[sp++] = (InlineFrame){
+          .id = f.id,
+          .exiting = 1,
+          .saved_in_anchor = (uint8_t)w->in_anchor,
+          .raw_scope_base = child_scope,
+      };
+      if (n->first_child != 0) {
+        stack[sp++] = (InlineFrame){
+            .id = n->first_child,
+            .exiting = 0,
+            .saved_in_anchor = (uint8_t)w->in_anchor,
+            .raw_scope_base = child_scope,
+        };
+      }
+      break;
+    }
+    case MD_LINK: {
+      const char *url = md_aux_ptr(doc, n);
+      size_t ulen = n->aux_len;
+      const char *auto_title = nullptr;
+      const char *multi_prefix = nullptr;
+      bool use_current_page_slot = false;
+
+      if (ulen > 0 && url[0] == '#' &&
+          (w->dual_mode || w->fixed_multi_prefix != nullptr ||
+           w->record_current_page_slots ||
+           (w->anchors != nullptr && w->anchors->used > 0))) {
+        char stack_key[256];
+        char *key = ulen < sizeof(stack_key) ? stack_key : malloc(ulen + 1);
+        if (key != nullptr) {
+          memcpy(key, url, ulen);
+          key[ulen] = '\0';
+          AnchorLocation *target =
+              (w->anchors != nullptr && w->anchors->used > 0)
+                  ? find_anchor_location(w->anchors, key)
+                  : nullptr;
+          if (target != nullptr) {
+            if (n->first_child == 0 && target->title[0] != '\0')
+              auto_title = target->title;
+            multi_prefix = target->multipage_url;
+          } else if (w->dual_mode || w->fixed_multi_prefix != nullptr ||
+                     w->record_current_page_slots) {
+            const char *fp = w->chapter != nullptr ? w->chapter->file_path
+                                                   : w->input_file_path;
+            if (w->warnings != nullptr && fp != nullptr) {
+              size_t wl = ulen + strlen(fp) + 64;
+              char *wb = malloc(wl);
+              if (wb != nullptr) {
+                int wn = snprintf(wb, wl,
+                                  "Anchor \"%s\" referenced in %s not found.\n",
+                                  key, fp);
+                if (wn > 0)
+                  buf_append(w->warnings, wb, (size_t)wn);
+                free(wb);
+              }
+            } else if (w->print_warnings_stderr && fp != nullptr) {
+              fprintf(stderr, "Anchor \"%s\" referenced in %s not found.\n",
+                      key, fp);
+            }
+            if (w->record_current_page_slots) {
+              use_current_page_slot = true;
+            } else {
+              multi_prefix = w->chapter ? w->chapter->multipage_url
+                                        : w->fixed_multi_prefix;
+            }
+          }
+          if (key != stack_key)
+            free(key);
+        }
+      }
+
+      if (buf_append(w->html, "<a href=\"", 9) != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (use_current_page_slot) {
+        html_push_url_slot(w, w->html->len);
+      } else if (multi_prefix != nullptr) {
+        if (w->dual_mode) {
+          html_push_patch(w, w->html->len, multi_prefix);
+        } else if ((w->fixed_multi_prefix != nullptr ||
+                    w->record_current_page_slots) &&
+                   buf_append_str(w->html, multi_prefix) != 0) {
+          w->failed = 1;
+          break;
+        }
+      }
+      if (w->failed || buf_append_href(w->html, url, ulen) != 0 ||
+          buf_append_char(w->html, '"') != 0) {
+        w->failed = 1;
+        break;
+      }
+      const MdExtra *ex = md_find_extra(doc, f.id);
+      if (ex != nullptr && ex->str_len > 0) {
+        const char *ts = ex->str_in_pool ? (doc->pool + ex->str_off)
+                                         : (doc->src + ex->str_off);
+        if (buf_append(w->html, " title=\"", 8) != 0 ||
+            buf_append_html_escaped(w->html, ts, ex->str_len, 0) != 0 ||
+            buf_append_char(w->html, '"') != 0) {
+          w->failed = 1;
+          break;
+        }
+      }
+      if (buf_append_char(w->html, '>') != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (auto_title != nullptr) {
+        size_t tl = strlen(auto_title);
+        if (buf_append_html_escaped(w->html, auto_title, tl, 0) != 0 ||
+            (w->plain != nullptr &&
+             buf_append(w->plain, auto_title, tl) != 0) ||
+            buf_append(w->html, "</a>", 4) != 0) {
+          w->failed = 1;
+          break;
+        }
+      } else {
+        size_t child_scope = w->raw_tags_used;
+        uint8_t prev_anchor = (uint8_t)w->in_anchor;
+        w->in_anchor = 1;
+        if (sp + 2 > cap) {
+          size_t nc = cap * 2;
+          while (nc < sp + 2)
+            nc *= 2;
+          InlineFrame *ns = (stack == stack_buf)
+                                ? malloc(nc * sizeof(*stack))
+                                : realloc(stack, nc * sizeof(*stack));
+          if (ns == nullptr) {
+            w->failed = 1;
+            break;
+          }
+          if (stack == stack_buf)
+            memcpy(ns, stack_buf, sp * sizeof(*stack));
+          stack = ns;
+          cap = nc;
+        }
+        stack[sp++] = (InlineFrame){
+            .id = f.id,
+            .exiting = 1,
+            .saved_in_anchor = prev_anchor,
+            .raw_scope_base = child_scope,
+        };
+        if (n->first_child != 0) {
+          stack[sp++] = (InlineFrame){
+              .id = n->first_child,
+              .exiting = 0,
+              .saved_in_anchor = 1,
+              .raw_scope_base = child_scope,
+          };
+        }
+      }
+      break;
+    }
+    case MD_IMAGE: {
+      const char *url = md_aux_ptr(doc, n);
+      if (buf_append(w->html, "<img src=\"", 10) != 0 ||
+          buf_append_href(w->html, url, n->aux_len) != 0 ||
+          buf_append(w->html, "\" alt=\"", 7) != 0) {
+        w->failed = 1;
+        break;
+      }
+      render_alt_text(doc, f.id, w->html, &w->failed);
+      if (w->failed)
+        break;
+      if (buf_append_char(w->html, '"') != 0) {
+        w->failed = 1;
+        break;
+      }
+      const MdExtra *ex = md_find_extra(doc, f.id);
+      if (ex != nullptr && ex->str_len > 0) {
+        const char *ts = ex->str_in_pool ? (doc->pool + ex->str_off)
+                                         : (doc->src + ex->str_off);
+        if (buf_append(w->html, " title=\"", 8) != 0 ||
+            buf_append_html_escaped(w->html, ts, ex->str_len, 0) != 0 ||
+            buf_append_char(w->html, '"') != 0) {
+          w->failed = 1;
+          break;
+        }
+      }
+      if (buf_append(w->html, " />", 3) != 0)
+        w->failed = 1;
+      break;
+    }
+    default:
+      break;
+    }
   }
+
+  if (stack != stack_buf)
+    free(stack);
+  html_close_raw_tags_to(w, parent_scope);
 }
 
 static void html_render_blocks(HtmlWriter *w, uint32_t parent, int tight);
@@ -574,32 +1070,73 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
     char lvl = (char)('0' + (n->info >= 1 && n->info <= 6 ? n->info : 1));
     if (n->aux_len > 0) {
       const char *anc = md_aux_ptr(doc, n);
+      bool has_inner_link = subtree_has_link(doc, id);
       char open[4] = {'<', 'h', lvl, ' '};
-      if (buf_append(w->html, open, 4) != 0 ||
-          buf_append(w->html, "id='", 4) != 0 ||
-          buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
-          buf_append(w->html, "'><a href='", 11) != 0) {
-        w->failed = 1;
-        return;
+      if (!has_inner_link) {
+        if (buf_append(w->html, open, 4) != 0 ||
+            buf_append(w->html, "id='", 4) != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "'><a href='", 11) != 0) {
+          w->failed = 1;
+          return;
+        }
+        if (w->record_current_page_slots) {
+          html_push_url_slot(w, w->html->len);
+        } else if (w->dual_mode && w->chapter != nullptr) {
+          html_push_patch(w, w->html->len, w->chapter->multipage_url);
+        } else if (w->heading_prefix != nullptr &&
+                   buf_append_str(w->html, w->heading_prefix) != 0) {
+          w->failed = 1;
+          return;
+        }
+        if (w->failed || buf_append_char(w->html, '#') != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "'>\n", 3) != 0) {
+          w->failed = 1;
+          return;
+        }
+        int saved_anchor = w->in_anchor;
+        w->in_anchor = 1;
+        html_render_inlines(w, id);
+        w->in_anchor = saved_anchor;
+        char close[11] = {'\n', '<', '/', 'a', '>', '<',
+                          '/',  'h', lvl, '>', '\n'};
+        if (!w->failed && buf_append(w->html, close, 11) != 0)
+          w->failed = 1;
+      } else {
+        if (buf_append(w->html, open, 4) != 0 ||
+            buf_append(w->html, "id='", 4) != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "'>\n", 3) != 0) {
+          w->failed = 1;
+          return;
+        }
+        html_render_inlines(w, id);
+        if (w->failed ||
+            buf_append(w->html, " <a class='heading-anchor' href='", 33) != 0) {
+          w->failed = 1;
+          return;
+        }
+        if (w->record_current_page_slots) {
+          html_push_url_slot(w, w->html->len);
+        } else if (w->dual_mode && w->chapter != nullptr) {
+          html_push_patch(w, w->html->len, w->chapter->multipage_url);
+        } else if (w->heading_prefix != nullptr &&
+                   buf_append_str(w->html, w->heading_prefix) != 0) {
+          w->failed = 1;
+          return;
+        }
+        if (w->failed || buf_append_char(w->html, '#') != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "' aria-label='Link to this section'></a>\n",
+                       41) != 0) {
+          w->failed = 1;
+          return;
+        }
+        char close[6] = {'<', '/', 'h', lvl, '>', '\n'};
+        if (!w->failed && buf_append(w->html, close, 6) != 0)
+          w->failed = 1;
       }
-      if (w->dual_mode && w->chapter != nullptr) {
-        html_push_patch(w, w->html->len, w->chapter->multipage_url);
-      } else if (w->heading_prefix != nullptr &&
-                 buf_append_str(w->html, w->heading_prefix) != 0) {
-        w->failed = 1;
-        return;
-      }
-      if (buf_append_char(w->html, '#') != 0 ||
-          buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
-          buf_append(w->html, "'>\n", 3) != 0) {
-        w->failed = 1;
-        return;
-      }
-      html_render_inlines(w, id);
-      char close[11] = {'\n', '<', '/', 'a', '>', '<',
-                        '/',  'h', lvl, '>', '\n'};
-      if (!w->failed && buf_append(w->html, close, 11) != 0)
-        w->failed = 1;
     } else {
       char open[4] = {'<', 'h', lvl, '>'};
       if (buf_append(w->html, open, 4) != 0) {
@@ -656,8 +1193,7 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
 
   case MD_HTML_BLOCK: {
     const char *p = md_text_ptr(doc, n);
-    if (buf_append(w->html, p, n->text_len) != 0)
-      w->failed = 1;
+    html_emit_raw_balanced(w, p, n->text_len, w->raw_scope_base);
     break;
   }
 
@@ -715,6 +1251,8 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
           return;
         }
       }
+      size_t saved_item_scope = w->raw_scope_base;
+      w->raw_scope_base = w->raw_tags_used;
       for (uint32_t ic = fc; !w->failed && ic != 0;
            ic = doc->nodes[ic].next_sibling) {
         html_render_block_ex(w, ic, list_tight, 0, 0);
@@ -724,6 +1262,8 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
             w->failed = 1;
         }
       }
+      html_close_raw_tags_to(w, w->raw_scope_base);
+      w->raw_scope_base = saved_item_scope;
       if (!w->failed && buf_append(w->html, "</li>\n", 6) != 0)
         w->failed = 1;
     }
@@ -752,14 +1292,16 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         w->failed = 1;
         return;
       }
-      if (w->dual_mode && w->chapter != nullptr) {
+      if (w->record_current_page_slots) {
+        html_push_url_slot(w, w->html->len);
+      } else if (w->dual_mode && w->chapter != nullptr) {
         html_push_patch(w, w->html->len, w->chapter->multipage_url);
       } else if (w->heading_prefix != nullptr &&
                  buf_append_str(w->html, w->heading_prefix) != 0) {
         w->failed = 1;
         return;
       }
-      if (buf_append_char(w->html, '#') != 0 ||
+      if (w->failed || buf_append_char(w->html, '#') != 0 ||
           buf_append_html_escaped(w->html, anc, ex->str_len, 1) != 0 ||
           buf_append(w->html, "'>", 2) != 0) {
         w->failed = 1;
@@ -767,7 +1309,7 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
       }
       if (tl > 0) {
         char cap = (char)toupper((unsigned char)ts[0]);
-        if (buf_append_char(w->html, cap) != 0 ||
+        if (buf_append_html_escaped(w->html, &cap, 1, 1) != 0 ||
             buf_append_html_escaped(w->html, ts + 1, tl - 1, 1) != 0) {
           w->failed = 1;
           return;
@@ -784,7 +1326,7 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
       }
       if (tl > 0) {
         char cap = (char)toupper((unsigned char)ts[0]);
-        if (buf_append_char(w->html, cap) != 0 ||
+        if (buf_append_html_escaped(w->html, &cap, 1, 1) != 0 ||
             buf_append_html_escaped(w->html, ts + 1, tl - 1, 1) != 0) {
           w->failed = 1;
           return;
@@ -795,6 +1337,8 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         return;
       }
     }
+    size_t saved_admon_scope = w->raw_scope_base;
+    w->raw_scope_base = w->raw_tags_used;
     int tight_open = (n->info & MD_ADMON_TIGHT_OPEN) != 0;
     int tight_close = (n->info & MD_ADMON_TIGHT_CLOSE) != 0;
     for (uint32_t c = n->first_child; !w->failed && c != 0;
@@ -805,6 +1349,8 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
                   doc->nodes[c].type == MD_PARAGRAPH);
       html_render_block_ex(w, c, 0, nl_o, nl_c);
     }
+    html_close_raw_tags_to(w, w->raw_scope_base);
+    w->raw_scope_base = saved_admon_scope;
     if (!w->failed && buf_append(w->html, "</div>\n", 7) != 0)
       w->failed = 1;
     break;
@@ -909,10 +1455,14 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
 }
 
 static void html_render_blocks(HtmlWriter *w, uint32_t parent, int tight) {
+  size_t saved_scope = w->raw_scope_base;
+  w->raw_scope_base = w->raw_tags_used;
   for (uint32_t c = w->doc->nodes[parent].first_child; !w->failed && c != 0;
        c = w->doc->nodes[c].next_sibling) {
     html_render_block_ex(w, c, tight, 0, 0);
   }
+  html_close_raw_tags_to(w, w->raw_scope_base);
+  w->raw_scope_base = saved_scope;
 }
 
 /* ---- Direct Dual CommonMark Emitter (llms-full.txt & chapter/index.md) ----
@@ -1056,203 +1606,309 @@ static void md_push_patch(MdWriter *w, size_t off, size_t flen, char *cstr,
   w->patches[w->patches_used++] = (MdUrlPatch){off, flen, cstr, clen};
 }
 
-static void md_render_inlines(MdWriter *w, uint32_t parent);
+typedef struct {
+  uint32_t id;
+  uint8_t exiting;
+  char *chap_url;
+  size_t chap_len;
+} MdInlineFrame;
 
-static void md_render_inline(MdWriter *w, uint32_t id) {
+static void md_render_inlines(MdWriter *w, uint32_t parent) {
   if (w->failed)
     return;
   const MdDoc *doc = w->doc;
-  const MdNode *n = &doc->nodes[id];
-  switch (n->type) {
-  case MD_TEXT:
-    md_emit_escaped(w, md_text_ptr(doc, n), n->text_len);
-    break;
-  case MD_SOFTBREAK:
-    if (w->in_table_cell) {
-      if (buf_append_char(w->out, ' ') != 0)
-        w->failed = 1;
-    } else {
-      md_nl(w);
-    }
-    break;
-  case MD_LINEBREAK:
-    if (w->in_table_cell) {
-      if (buf_append(w->out, "<br>", 4) != 0)
-        w->failed = 1;
-    } else {
-      if (buf_append(w->out, "  ", 2) != 0) {
-        w->failed = 1;
-        return;
+  MdInlineFrame stack_buf[64];
+  MdInlineFrame *stack = stack_buf;
+  size_t sp = 0;
+  size_t cap = sizeof(stack_buf) / sizeof(stack_buf[0]);
+
+  if (doc->nodes[parent].first_child != 0)
+    stack[sp++] = (MdInlineFrame){.id = doc->nodes[parent].first_child};
+
+  while (sp > 0 && !w->failed) {
+    MdInlineFrame f = stack[--sp];
+    const MdNode *n = &doc->nodes[f.id];
+
+    if (f.exiting) {
+      if (n->type == MD_EMPH) {
+        if (buf_append_char(w->out, '*') != 0)
+          w->failed = 1;
+      } else if (n->type == MD_STRONG) {
+        if (buf_append(w->out, "**", 2) != 0)
+          w->failed = 1;
+      } else if (n->type == MD_SPAN) {
+        if (buf_append(w->out, "]{#", 3) != 0 ||
+            buf_append(w->out, md_aux_ptr(doc, n), n->aux_len) != 0 ||
+            buf_append_char(w->out, '}') != 0)
+          w->failed = 1;
+      } else if (n->type == MD_LINK || n->type == MD_IMAGE) {
+        const char *url = md_aux_ptr(doc, n);
+        size_t ulen = n->aux_len;
+        if (buf_append(w->out, "](", 2) != 0) {
+          free(f.chap_url);
+          w->failed = 1;
+          break;
+        }
+        size_t uoff = w->out->len;
+        md_format_url(w->out, url, ulen, &w->failed);
+        size_t flen = w->out->len - uoff;
+        if (f.chap_url != nullptr) {
+          if (!url_needs_angle_brackets(f.chap_url, f.chap_len)) {
+            md_push_patch(w, uoff, flen, f.chap_url, f.chap_len);
+          } else {
+            MmdocBuf tmp = {};
+            md_format_url(&tmp, f.chap_url, f.chap_len, &w->failed);
+            free(f.chap_url);
+            if (!w->failed && tmp.data != nullptr)
+              md_push_patch(w, uoff, flen, tmp.data, tmp.len);
+            else
+              mmdoc_buf_free(&tmp);
+          }
+        }
+        const MdExtra *ex = md_find_extra(doc, f.id);
+        if (!w->failed && ex != nullptr && ex->str_len > 0) {
+          const char *ts = ex->str_in_pool ? (doc->pool + ex->str_off)
+                                           : (doc->src + ex->str_off);
+          if (buf_append(w->out, " \"", 2) != 0)
+            w->failed = 1;
+          for (size_t k = 0; !w->failed && k < ex->str_len; k++) {
+            if (ts[k] == '"' || ts[k] == '\\') {
+              char pair[2] = {'\\', ts[k]};
+              if (buf_append(w->out, pair, 2) != 0)
+                w->failed = 1;
+            } else if (buf_append_char(w->out, ts[k]) != 0) {
+              w->failed = 1;
+            }
+          }
+          if (!w->failed && buf_append_char(w->out, '"') != 0)
+            w->failed = 1;
+        }
+        if (!w->failed && buf_append_char(w->out, ')') != 0)
+          w->failed = 1;
       }
-      md_nl(w);
+      continue;
     }
-    break;
-  case MD_CODE: {
-    const char *p = md_text_ptr(doc, n);
-    size_t len = n->text_len;
-    size_t max_bt = 0;
-    for (size_t i = 0; i < len;) {
-      if (p[i] == '`') {
-        size_t r = 0;
-        while (i < len && p[i] == '`') {
-          r++;
+
+    if (n->next_sibling != 0) {
+      if (sp == cap) {
+        size_t nc = cap * 2;
+        MdInlineFrame *ns = (stack == stack_buf)
+                                ? malloc(nc * sizeof(*stack))
+                                : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          w->failed = 1;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
+      }
+      stack[sp++] = (MdInlineFrame){.id = n->next_sibling};
+    }
+
+    switch (n->type) {
+    case MD_TEXT:
+      md_emit_escaped(w, md_text_ptr(doc, n), n->text_len);
+      break;
+    case MD_SOFTBREAK:
+      if (w->in_table_cell) {
+        if (buf_append_char(w->out, ' ') != 0)
+          w->failed = 1;
+      } else {
+        md_nl(w);
+      }
+      break;
+    case MD_LINEBREAK:
+      if (w->in_table_cell) {
+        if (buf_append(w->out, "<br>", 4) != 0)
+          w->failed = 1;
+      } else {
+        if (buf_append(w->out, "  ", 2) != 0) {
+          w->failed = 1;
+          break;
+        }
+        md_nl(w);
+      }
+      break;
+    case MD_CODE: {
+      const char *p = md_text_ptr(doc, n);
+      size_t len = n->text_len;
+      size_t max_bt = 0;
+      for (size_t i = 0; i < len;) {
+        if (p[i] == '`') {
+          size_t r = 0;
+          while (i < len && p[i] == '`') {
+            r++;
+            i++;
+          }
+          if (r > max_bt)
+            max_bt = r;
+        } else {
           i++;
         }
-        if (r > max_bt)
-          max_bt = r;
-      } else {
-        i++;
       }
+      size_t ticks = max_bt + 1;
+      int pad = len > 0 && (p[0] == '`' || p[len - 1] == '`' ||
+                            (p[0] == ' ' && p[len - 1] == ' '));
+      for (size_t k = 0; !w->failed && k < ticks; k++)
+        if (buf_append_char(w->out, '`') != 0)
+          w->failed = 1;
+      if (!w->failed && pad && buf_append_char(w->out, ' ') != 0)
+        w->failed = 1;
+      if (!w->failed && len > 0 && buf_append(w->out, p, len) != 0)
+        w->failed = 1;
+      if (!w->failed && pad && buf_append_char(w->out, ' ') != 0)
+        w->failed = 1;
+      for (size_t k = 0; !w->failed && k < ticks; k++)
+        if (buf_append_char(w->out, '`') != 0)
+          w->failed = 1;
+      break;
     }
-    size_t ticks = max_bt + 1;
-    int pad = len > 0 && (p[0] == '`' || p[len - 1] == '`' ||
-                          (p[0] == ' ' && p[len - 1] == ' '));
-    for (size_t k = 0; k < ticks; k++)
-      buf_append_char(w->out, '`');
-    if (pad)
-      buf_append_char(w->out, ' ');
-    if (len > 0)
-      buf_append(w->out, p, len);
-    if (pad)
-      buf_append_char(w->out, ' ');
-    for (size_t k = 0; k < ticks; k++)
-      buf_append_char(w->out, '`');
-    break;
-  }
-  case MD_EMPH:
-    buf_append_char(w->out, '*');
-    md_render_inlines(w, id);
-    buf_append_char(w->out, '*');
-    break;
-  case MD_STRONG:
-    buf_append(w->out, "**", 2);
-    md_render_inlines(w, id);
-    buf_append(w->out, "**", 2);
-    break;
-  case MD_HTML_INLINE:
-    buf_append(w->out, md_text_ptr(doc, n), n->text_len);
-    break;
-  case MD_SPAN:
-    buf_append_char(w->out, '[');
-    md_render_inlines(w, id);
-    buf_append(w->out, "]{#", 3);
-    buf_append(w->out, md_aux_ptr(doc, n), n->aux_len);
-    buf_append_char(w->out, '}');
-    break;
-  case MD_LINK:
-  case MD_IMAGE: {
-    const char *url = md_aux_ptr(doc, n);
-    size_t ulen = n->aux_len;
-    const char *auto_label = nullptr;
-    char *chap_url = nullptr;
-    size_t chap_len = 0;
+    case MD_HTML_INLINE:
+      if (buf_append(w->out, md_text_ptr(doc, n), n->text_len) != 0)
+        w->failed = 1;
+      break;
+    case MD_EMPH:
+    case MD_STRONG:
+    case MD_SPAN: {
+      if (n->type == MD_EMPH && buf_append_char(w->out, '*') != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (n->type == MD_STRONG && buf_append(w->out, "**", 2) != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (n->type == MD_SPAN && buf_append_char(w->out, '[') != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (sp + 2 > cap) {
+        size_t nc = cap * 2;
+        while (nc < sp + 2)
+          nc *= 2;
+        MdInlineFrame *ns = (stack == stack_buf)
+                                ? malloc(nc * sizeof(*stack))
+                                : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          w->failed = 1;
+          break;
+        }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
+      }
+      stack[sp++] = (MdInlineFrame){.id = f.id, .exiting = 1};
+      if (n->first_child != 0)
+        stack[sp++] = (MdInlineFrame){.id = n->first_child};
+      break;
+    }
+    case MD_LINK:
+    case MD_IMAGE: {
+      const char *url = md_aux_ptr(doc, n);
+      size_t ulen = n->aux_len;
+      const char *auto_label = nullptr;
+      char *chap_url = nullptr;
+      size_t chap_len = 0;
 
-    if (n->type == MD_LINK && ulen > 0 && url[0] == '#' &&
-        w->anchors != nullptr) {
-      char skey[256];
-      char *key = ulen < sizeof(skey) ? skey : malloc(ulen + 1);
-      if (key != nullptr) {
-        memcpy(key, url, ulen);
-        key[ulen] = '\0';
-        AnchorLocation *target = find_anchor_location(w->anchors, key);
-        if (target != nullptr) {
-          AnchorLocation *page =
-              find_anchor_location(w->chapters_by_source, target->file_path);
-          if (page != nullptr) {
-            if (n->first_child == 0)
-              auto_label = *page->title ? page->title : key + 1;
-            if (w->chapter != nullptr &&
-                strcmp(page->file_path, w->chapter->file_path) != 0) {
-              const char *base = w->chapter->multipage_base_href;
-              const char *dir = strcmp(page->multipage_url, "./") == 0
-                                    ? ""
-                                    : page->multipage_url;
-              size_t bl = strlen(base);
-              size_t dl = strlen(dir);
-              chap_url = malloc(bl + dl + 8 + ulen + 1);
-              if (chap_url != nullptr) {
-                char *q = chap_url;
-                memcpy(q, base, bl);
-                q += bl;
-                memcpy(q, dir, dl);
-                q += dl;
-                memcpy(q, "index.md", 8);
-                q += 8;
-                memcpy(q, url, ulen);
-                q += ulen;
-                *q = '\0';
-                chap_len = (size_t)(q - chap_url);
+      if (n->type == MD_LINK && ulen > 0 && url[0] == '#' &&
+          w->anchors != nullptr) {
+        char skey[256];
+        char *key = ulen < sizeof(skey) ? skey : malloc(ulen + 1);
+        if (key != nullptr) {
+          memcpy(key, url, ulen);
+          key[ulen] = '\0';
+          AnchorLocation *target = find_anchor_location(w->anchors, key);
+          if (target != nullptr) {
+            AnchorLocation *page =
+                find_anchor_location(w->chapters_by_source, target->file_path);
+            if (page != nullptr) {
+              if (n->first_child == 0)
+                auto_label = *page->title ? page->title : key + 1;
+              if (w->chapter != nullptr &&
+                  strcmp(page->file_path, w->chapter->file_path) != 0) {
+                const char *base = w->chapter->multipage_base_href;
+                const char *dir = strcmp(page->multipage_url, "./") == 0
+                                      ? ""
+                                      : page->multipage_url;
+                size_t bl = strlen(base);
+                size_t dl = strlen(dir);
+                chap_url = malloc(bl + dl + 8 + ulen + 1);
+                if (chap_url != nullptr) {
+                  char *q = chap_url;
+                  memcpy(q, base, bl);
+                  q += bl;
+                  memcpy(q, dir, dl);
+                  q += dl;
+                  memcpy(q, "index.md", 8);
+                  q += 8;
+                  memcpy(q, url, ulen);
+                  q += ulen;
+                  *q = '\0';
+                  chap_len = (size_t)(q - chap_url);
+                }
               }
             }
           }
+          if (key != skey)
+            free(key);
         }
-        if (key != skey)
-          free(key);
+      } else if (w->chapter != nullptr && *w->chapter->multipage_base_href &&
+                 has_relative_path(url, ulen)) {
+        size_t bl = strlen(w->chapter->multipage_base_href);
+        chap_url = malloc(bl + ulen + 1);
+        if (chap_url != nullptr) {
+          memcpy(chap_url, w->chapter->multipage_base_href, bl);
+          memcpy(chap_url + bl, url, ulen);
+          chap_url[bl + ulen] = '\0';
+          chap_len = bl + ulen;
+        }
       }
-    } else if (w->chapter != nullptr && *w->chapter->multipage_base_href &&
-               has_relative_path(url, ulen)) {
-      size_t bl = strlen(w->chapter->multipage_base_href);
-      chap_url = malloc(bl + ulen + 1);
-      if (chap_url != nullptr) {
-        memcpy(chap_url, w->chapter->multipage_base_href, bl);
-        memcpy(chap_url + bl, url, ulen);
-        chap_url[bl + ulen] = '\0';
-        chap_len = bl + ulen;
-      }
-    }
 
-    if (n->type == MD_IMAGE)
-      buf_append_char(w->out, '!');
-    buf_append_char(w->out, '[');
-    if (auto_label != nullptr)
-      md_emit_escaped(w, auto_label, strlen(auto_label));
-    else
-      md_render_inlines(w, id);
-    buf_append(w->out, "](", 2);
-    size_t uoff = w->out->len;
-    md_format_url(w->out, url, ulen, &w->failed);
-    size_t flen = w->out->len - uoff;
-    if (chap_url != nullptr) {
-      if (!url_needs_angle_brackets(chap_url, chap_len)) {
-        md_push_patch(w, uoff, flen, chap_url, chap_len);
-      } else {
-        MmdocBuf tmp = {};
-        md_format_url(&tmp, chap_url, chap_len, &w->failed);
+      if ((n->type == MD_IMAGE && buf_append_char(w->out, '!') != 0) ||
+          buf_append_char(w->out, '[') != 0) {
         free(chap_url);
-        if (!w->failed && tmp.data != nullptr)
-          md_push_patch(w, uoff, flen, tmp.data, tmp.len);
-        else
-          mmdoc_buf_free(&tmp);
+        w->failed = 1;
+        break;
       }
-    }
-    const MdExtra *ex = md_find_extra(doc, id);
-    if (!w->failed && ex != nullptr && ex->str_len > 0) {
-      const char *ts = ex->str_in_pool ? (doc->pool + ex->str_off)
-                                       : (doc->src + ex->str_off);
-      buf_append(w->out, " \"", 2);
-      for (size_t k = 0; k < ex->str_len; k++) {
-        if (ts[k] == '"' || ts[k] == '\\') {
-          char pair[2] = {'\\', ts[k]};
-          buf_append(w->out, pair, 2);
-        } else {
-          buf_append_char(w->out, ts[k]);
+      if (sp + 2 > cap) {
+        size_t nc = cap * 2;
+        while (nc < sp + 2)
+          nc *= 2;
+        MdInlineFrame *ns = (stack == stack_buf)
+                                ? malloc(nc * sizeof(*stack))
+                                : realloc(stack, nc * sizeof(*stack));
+        if (ns == nullptr) {
+          free(chap_url);
+          w->failed = 1;
+          break;
         }
+        if (stack == stack_buf)
+          memcpy(ns, stack_buf, sp * sizeof(*stack));
+        stack = ns;
+        cap = nc;
       }
-      buf_append_char(w->out, '"');
+      stack[sp++] = (MdInlineFrame){
+          .id = f.id, .exiting = 1, .chap_url = chap_url, .chap_len = chap_len};
+      if (auto_label != nullptr)
+        md_emit_escaped(w, auto_label, strlen(auto_label));
+      else if (n->first_child != 0)
+        stack[sp++] = (MdInlineFrame){.id = n->first_child};
+      break;
     }
-    buf_append_char(w->out, ')');
-    break;
+    default:
+      break;
+    }
   }
-  default:
-    break;
-  }
-}
 
-static void md_render_inlines(MdWriter *w, uint32_t parent) {
-  for (uint32_t c = w->doc->nodes[parent].first_child; !w->failed && c != 0;
-       c = w->doc->nodes[c].next_sibling) {
-    md_render_inline(w, c);
+  for (size_t k = 0; k < sp; k++) {
+    if (stack[k].exiting)
+      free(stack[k].chap_url);
   }
+  if (stack != stack_buf)
+    free(stack);
 }
 
 static void md_render_blocks(MdWriter *w, uint32_t parent, int tight);
@@ -1551,12 +2207,11 @@ static int render_markdown_dual(const MdDoc *doc, const AnchorLocation *chapter,
 
 /* ---- Chapter renderer ---- */
 
-int mmdoc_render_chapter_from_mddoc(const MdDoc *doc,
-                                    const AnchorLocation *chapter,
-                                    AnchorLocationArray *anchors,
-                                    AnchorLocationArray *chapters_by_source,
-                                    MmdocBuf *scratch_plain,
-                                    ChapterOutputs *out) {
+static int render_chapter_impl(const MdDoc *doc, const AnchorLocation *chapter,
+                               AnchorLocationArray *anchors,
+                               AnchorLocationArray *chapters_by_source,
+                               MmdocBuf *scratch_plain, ChapterOutputs *out,
+                               int balance_raw_html) {
   memset(out, 0, sizeof(*out));
   out->has_code_block = doc->has_code_block;
 
@@ -1577,6 +2232,7 @@ int mmdoc_render_chapter_from_mddoc(const MdDoc *doc,
       .chapter = chapter,
       .anchors = anchors,
       .dual_mode = 1,
+      .balance_raw_html = balance_raw_html,
   };
   html_render_blocks(&hw, 1, 0);
 
@@ -1603,7 +2259,7 @@ int mmdoc_render_chapter_from_mddoc(const MdDoc *doc,
                    out->single_html.len - pos) != 0)
       hw.failed = 1;
   }
-  free(hw.patches);
+  html_writer_free_scratch(&hw);
 
   if (!hw.failed &&
       append_search_json(&out->search_json, chapter->multipage_url,
@@ -1624,11 +2280,74 @@ int mmdoc_render_chapter_from_mddoc(const MdDoc *doc,
   return 0;
 }
 
+int mmdoc_render_chapter_from_mddoc(const MdDoc *doc,
+                                    const AnchorLocation *chapter,
+                                    AnchorLocationArray *anchors,
+                                    AnchorLocationArray *chapters_by_source,
+                                    MmdocBuf *scratch_plain,
+                                    ChapterOutputs *out) {
+  return render_chapter_impl(doc, chapter, anchors, chapters_by_source,
+                             scratch_plain, out, 0);
+}
+
+int mmdoc_render_chapter_for_site(const MdDoc *doc,
+                                  const AnchorLocation *chapter,
+                                  AnchorLocationArray *anchors,
+                                  AnchorLocationArray *chapters_by_source,
+                                  MmdocBuf *scratch_plain,
+                                  ChapterOutputs *out) {
+  return render_chapter_impl(doc, chapter, anchors, chapters_by_source,
+                             scratch_plain, out, 1);
+}
+
 /* ---- Single-file HTML render (used by TOC & unit tests) ---- */
 
-int mmdoc_render_to_buf(const char *file_path, render_type type,
-                        AnchorLocationArray anchor_locations,
-                        const char *multipage_url, MmdocBuf *out_html) {
+void mmdoc_toc_html_free(MmdocTocHtml *toc) {
+  mmdoc_buf_free(&toc->html);
+  free(toc->url_slots);
+  toc->url_slots = nullptr;
+  toc->url_slots_used = 0;
+  toc->has_code_block = false;
+}
+
+int mmdoc_render_toc_multipage(const char *file_path,
+                               AnchorLocationArray anchor_locations,
+                               MmdocTocHtml *out_toc) {
+  *out_toc = (MmdocTocHtml){};
+  MdDoc doc;
+  if (md_parse_file(&doc, file_path, false) != 0)
+    return -1;
+
+  out_toc->has_code_block = doc.has_code_block;
+  mmdoc_buf_init(&out_toc->html, doc.src_len * 2 + 256);
+  HtmlWriter hw = {
+      .doc = &doc,
+      .html = &out_toc->html,
+      .input_file_path = file_path,
+      .anchors = &anchor_locations,
+      .dual_mode = 0,
+      .print_warnings_stderr = 1,
+      .balance_raw_html = 1,
+      .record_current_page_slots = 1,
+  };
+  html_render_blocks(&hw, 1, 0);
+  out_toc->url_slots = hw.url_slots;
+  out_toc->url_slots_used = hw.url_slots_used;
+  hw.url_slots = nullptr;
+  html_writer_free_scratch(&hw);
+  md_doc_free(&doc);
+
+  if (hw.failed) {
+    mmdoc_toc_html_free(out_toc);
+    return -1;
+  }
+  return 0;
+}
+
+static int render_to_buf_impl(const char *file_path, render_type type,
+                              AnchorLocationArray anchor_locations,
+                              const char *multipage_url, MmdocBuf *out_html,
+                              int balance_raw_html) {
   *out_html = (MmdocBuf){};
   MdDoc doc;
   if (md_parse_file(&doc, file_path, false) != 0)
@@ -1648,8 +2367,10 @@ int mmdoc_render_to_buf(const char *file_path, render_type type,
                             : nullptr,
       .dual_mode = 0,
       .print_warnings_stderr = 1,
+      .balance_raw_html = balance_raw_html,
   };
   html_render_blocks(&hw, 1, 0);
+  html_writer_free_scratch(&hw);
   md_doc_free(&doc);
 
   if (hw.failed) {
@@ -1659,12 +2380,33 @@ int mmdoc_render_to_buf(const char *file_path, render_type type,
   return has_code;
 }
 
+int mmdoc_render_to_buf(const char *file_path, render_type type,
+                        AnchorLocationArray anchor_locations,
+                        const char *multipage_url, MmdocBuf *out_html) {
+  return render_to_buf_impl(file_path, type, anchor_locations, multipage_url,
+                            out_html, 0);
+}
+
 int mmdoc_render_part(const char *file_path, FILE *output_file,
                       render_type type, AnchorLocationArray anchor_locations,
                       const char *multipage_url) {
   MmdocBuf html;
   int has_code = mmdoc_render_to_buf(file_path, type, anchor_locations,
                                      multipage_url, &html);
+  if (has_code < 0)
+    return -1;
+  bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
+                                              output_file) != html.len) ||
+                      ferror(output_file) != 0;
+  mmdoc_buf_free(&html);
+  return write_failed ? -1 : has_code;
+}
+
+int mmdoc_render_toc_single(const char *file_path, FILE *output_file,
+                            AnchorLocationArray anchor_locations) {
+  MmdocBuf html;
+  int has_code = render_to_buf_impl(file_path, RENDER_TYPE_SINGLE,
+                                    anchor_locations, "", &html, 1);
   if (has_code < 0)
     return -1;
   bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,

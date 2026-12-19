@@ -151,9 +151,9 @@ static void *render_stage_worker(void *arg) {
     ParsedFile *pf = &ctx->parsed[ctx->chapter_file_indices[k]];
     scratch_plain.len = 0;
 
-    if (mmdoc_render_chapter_from_mddoc(
-            &pf->doc, chapter, ctx->anchor_locations, ctx->chapters_by_source,
-            &scratch_plain, &ctx->outputs[k]) != 0) {
+    if (mmdoc_render_chapter_for_site(&pf->doc, chapter, ctx->anchor_locations,
+                                      ctx->chapters_by_source, &scratch_plain,
+                                      &ctx->outputs[k]) != 0) {
       __atomic_store_n(&ctx->failed, 1, __ATOMIC_RELAXED);
     }
 
@@ -194,6 +194,169 @@ static size_t find_sorted_file_index(const Array *sorted_files,
       hi = mid;
   }
   return sorted_files->used;
+}
+
+static size_t build_str_hash(const char *s) {
+  size_t h = 5381;
+  for (const unsigned char *p = (const unsigned char *)s; *p != '\0'; p++)
+    h = ((h << 5) + h) ^ *p;
+  return h;
+}
+
+typedef struct {
+  const char *key;
+  const char *source;
+} StrSetEntry;
+
+typedef struct {
+  StrSetEntry *slots;
+  size_t cap;
+} StrSet;
+
+static int str_set_init(StrSet *set, size_t expected) {
+  *set = (StrSet){};
+  size_t cap = 64;
+  while (cap < expected * 2 + 16) {
+    if (cap > SIZE_MAX / 2)
+      return -1;
+    cap *= 2;
+  }
+  set->slots = calloc(cap, sizeof(*set->slots));
+  if (set->slots == nullptr)
+    return -1;
+  set->cap = cap;
+  return 0;
+}
+
+static void str_set_free(StrSet *set) {
+  free(set->slots);
+  *set = (StrSet){};
+}
+
+/* Returns 0 if newly inserted, 1 if duplicate (setting *prev_source). */
+static int str_set_insert(StrSet *set, const char *key, const char *source,
+                          const char **prev_source) {
+  size_t mask = set->cap - 1;
+  size_t pos = build_str_hash(key) & mask;
+  while (set->slots[pos].key != nullptr) {
+    if (strcmp(set->slots[pos].key, key) == 0) {
+      if (prev_source != nullptr)
+        *prev_source = set->slots[pos].source;
+      return 1;
+    }
+    pos = (pos + 1) & mask;
+  }
+  set->slots[pos].key = key;
+  set->slots[pos].source = source;
+  return 0;
+}
+
+static bool is_reserved_template_anchor(const char *anchor) {
+  static const char *const reserved[] = {
+      "#sidebar-checkbox",    "#sidebar",        "#main",
+      "#main-content",        "#search-panel",   "#search",
+      "#search-status",       "#search-results", "#chapter-previous-button",
+      "#chapter-next-button",
+  };
+  for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++) {
+    if (strcmp(anchor, reserved[i]) == 0)
+      return true;
+  }
+  return false;
+}
+
+static int validate_output_paths(AnchorLocationArray toc_anchor_locations,
+                                 const size_t *page_indices,
+                                 size_t page_count) {
+  if (page_count <= 1)
+    return 0;
+  StrSet seen = {};
+  if (str_set_init(&seen, page_count) != 0)
+    return -1;
+  for (size_t k = 0; k < page_count; k++) {
+    const AnchorLocation *loc = &toc_anchor_locations.array[page_indices[k]];
+    const char *prev_src = nullptr;
+    if (str_set_insert(&seen, loc->multipage_output_file_path, loc->file_path,
+                       &prev_src) != 0) {
+      fprintf(stderr,
+              "Error: output path collision '%s' between '%s' and '%s'\n",
+              loc->multipage_output_file_path, prev_src, loc->file_path);
+      str_set_free(&seen);
+      return -1;
+    }
+  }
+  str_set_free(&seen);
+  return 0;
+}
+
+static int validate_published_anchors(const char *toc_path,
+                                      const Array *md_files,
+                                      const ParsedFile *parsed,
+                                      const size_t *chapter_file_indices,
+                                      size_t page_count) {
+  MdDoc toc_doc = {};
+  if (md_parse_file(&toc_doc, toc_path, true) != 0)
+    return -1;
+
+  size_t total = toc_doc.anchors.used;
+  for (size_t k = 0; k < page_count; k++)
+    total += parsed[chapter_file_indices[k]].doc.anchors.used;
+
+  StrSet seen = {};
+  if (str_set_init(&seen, total) != 0) {
+    md_doc_free(&toc_doc);
+    return -1;
+  }
+
+  int rc = 0;
+  for (size_t j = 0; j < toc_doc.anchors.used; j++) {
+    const char *anchor = toc_doc.anchors.array[j];
+    if (is_reserved_template_anchor(anchor)) {
+      fprintf(stderr,
+              "Error: anchor '%s' in '%s' collides with reserved template ID\n",
+              anchor, toc_path);
+      rc = -1;
+      goto out;
+    }
+    const char *prev_src = nullptr;
+    if (str_set_insert(&seen, anchor, toc_path, &prev_src) != 0) {
+      fprintf(stderr,
+              "Error: duplicate anchor '%s' in '%s' (already in '%s')\n",
+              anchor, toc_path, prev_src);
+      rc = -1;
+      goto out;
+    }
+  }
+
+  for (size_t k = 0; k < page_count; k++) {
+    size_t fidx = chapter_file_indices[k];
+    const char *file_path = md_files->array[fidx];
+    const Array *anchors = &parsed[fidx].doc.anchors;
+    for (size_t j = 0; j < anchors->used; j++) {
+      const char *anchor = anchors->array[j];
+      if (is_reserved_template_anchor(anchor)) {
+        fprintf(
+            stderr,
+            "Error: anchor '%s' in '%s' collides with reserved template ID\n",
+            anchor, file_path);
+        rc = -1;
+        goto out;
+      }
+      const char *prev_src = nullptr;
+      if (str_set_insert(&seen, anchor, file_path, &prev_src) != 0) {
+        fprintf(stderr,
+                "Error: duplicate anchor '%s' in '%s' (already in '%s')\n",
+                anchor, file_path, prev_src);
+        rc = -1;
+        goto out;
+      }
+    }
+  }
+
+out:
+  str_set_free(&seen);
+  md_doc_free(&toc_doc);
+  return rc;
 }
 
 int mmdoc_build(Inputs inputs) {
@@ -332,6 +495,12 @@ int mmdoc_build(Inputs inputs) {
     }
   }
   free(used_file);
+
+  if (validate_output_paths(toc_anchor_locations, page_indices, page_count) !=
+          0 ||
+      validate_published_anchors(inputs.toc_path, &md_files, parsed,
+                                 chapter_file_indices, page_count) != 0)
+    goto cleanup;
 
   /* Stage B: Render all outputs (HTML, search JSON, Markdown) per chapter in
    * parallel (largest files first) from the flat MdDoc AST. */

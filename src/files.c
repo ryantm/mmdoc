@@ -82,12 +82,13 @@ static int compare_strings(const void *a, const void *b) {
   return strcmp(*sa, *sb);
 }
 
-static void record_file(const char *path, const char *name, Array *md_files,
-                        Array *img_files) {
+static int record_file(const char *path, const char *name, Array *md_files,
+                       Array *img_files) {
   if (md_files != nullptr && has_extension(name, markdown_extensions))
-    insert_array(md_files, (char *)path);
-  else if (img_files != nullptr && has_extension(name, image_extensions))
-    insert_array(img_files, (char *)path);
+    return insert_array(md_files, (char *)path);
+  if (img_files != nullptr && has_extension(name, image_extensions))
+    return insert_array(img_files, (char *)path);
+  return 0;
 }
 
 static int walk_directory(const char *path, Array *md_files, Array *img_files,
@@ -97,9 +98,8 @@ static int walk_directory(const char *path, Array *md_files, Array *img_files,
   if (dir == nullptr) {
     if (errno == ENOTDIR) {
       const char *slash = strrchr(path, '/');
-      record_file(path, slash != nullptr ? slash + 1 : path, md_files,
-                  img_files);
-      return 0;
+      return record_file(path, slash != nullptr ? slash + 1 : path, md_files,
+                         img_files);
     }
     fprintf(stderr, "Failed to open directory %s: %s\n", path, strerror(errno));
     return -1;
@@ -151,7 +151,11 @@ static int walk_directory(const char *path, Array *md_files, Array *img_files,
           failed = true;
           break;
         }
-        record_file(child, name, md_files, img_files);
+        if (record_file(child, name, md_files, img_files) != 0) {
+          free(child);
+          failed = true;
+          break;
+        }
         free(child);
       }
       continue;
@@ -172,7 +176,7 @@ static int walk_directory(const char *path, Array *md_files, Array *img_files,
           failed = walk_directory(child, md_files, img_files, excluded,
                                   excluded_count, ancestors) != 0;
         else if (S_ISREG(st.st_mode))
-          record_file(child, name, md_files, img_files);
+          failed = record_file(child, name, md_files, img_files) != 0;
       }
     }
     free(child);

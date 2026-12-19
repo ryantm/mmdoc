@@ -52,12 +52,10 @@ static int compute_page_paths(PagePaths *p, const char *file_path,
   sprintf(page_path, "%s%s%s", inputs.out_multi, need_slash ? "/" : "", rel);
 
   char *last_slash = strrchr(page_path, '/');
-  char *last_ext = strrchr(page_path, '.');
-  while (last_ext != nullptr &&
-         (last_slash == nullptr ? last_ext > page_path
-                                : last_ext > last_slash + 1)) {
-    *last_ext = '\0';
-    last_ext = strrchr(page_path, '.');
+  size_t plen = strlen(page_path);
+  if (plen > 3 && strcmp(page_path + plen - 3, ".md") == 0 &&
+      (last_slash == nullptr || (page_path + plen - 3) > last_slash + 1)) {
+    page_path[plen - 3] = '\0';
   }
   strcat(page_path, "/");
 
