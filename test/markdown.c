@@ -509,9 +509,8 @@ int main(int argc, char *argv[]) {
         "full deflist continuation link");
 
   tips_html = read_text(tips_html_path);
-  CHECK(strstr(tips_html, "<code class=\"language-nix hljs\">") != nullptr &&
-            strstr(tips_html, "<span class=\"hljs-literal\">true</span>") !=
-                nullptr,
+  CHECK(strstr(tips_html, "<code class=\"language-nix\">") != nullptr &&
+            strstr(tips_html, "<h-n>true</h-n>") != nullptr,
         "tips HTML nix code block");
   CHECK(strstr(tips_html, "```nix") == nullptr, "no raw nix fence in HTML");
 

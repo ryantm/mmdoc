@@ -4,6 +4,7 @@
 #include "../src/asset.h"
 #include "../src/build.h"
 #include "../src/files.h"
+#include "../src/highlight.h"
 #include "../src/md.h"
 #include "../src/mkdir_p.h"
 #include "../src/refs.h"
@@ -621,7 +622,7 @@ int test_multipage_shared_assets_and_accessible_controls() {
       file_contains(index1, asset_file_name(ASSET_MMDOC_SEARCH_JS)) &&
       file_contains(index1, search_index_name) &&
       file_contains(index1, asset_file_name(ASSET_FUSE_BASIC_MIN_JS)) &&
-      file_contains(index1, "<span class=\"hljs-keyword\">int</span>") &&
+      file_contains(index1, "<h-k>int</h-k>") &&
       !file_contains(index1, "href='mmdoc.css'") &&
       !file_contains(index1, "src='mmdoc.js'") &&
       !file_contains(index1, "<style>") &&
@@ -665,7 +666,7 @@ int test_multipage_shared_assets_and_accessible_controls() {
   if (write_text_file(page_path, "# Page {#page}\n") == 0) {
     no_code_render_result = run_mmdoc_build("Project", src_dir, out2_dir);
     highlighter_is_zero_js = !file_contains(index2, "highlight.pack") &&
-                             !file_contains(index2, "hljs-keyword");
+                             !file_contains(index2, "<h-k>");
     if (find_asset_name(multi2, "search_index.", ".js", search_index_name,
                         sizeof(search_index_name))) {
       corpus_hash_changed =
@@ -2286,12 +2287,11 @@ static int test_lighthouse_semantics_and_highlighting(void) {
   }
   /* 2. Build-time syntax highlighting + XSS escaping + zero highlight.pack.js
    */
-  if (!file_contains(multi_out, "<code class=\"language-nix hljs\">") ||
-      !file_contains(multi_out, "<span class=\"hljs-keyword\">let</span>") ||
-      !file_contains(multi_out,
-                     "<span class=\"hljs-comment\"># comment</span>") ||
-      !file_contains(multi_out, "<span class=\"hljs-literal\">true</span>") ||
-      !file_contains(multi_out, "<span class=\"hljs-meta\">$ </span>") ||
+  if (!file_contains(multi_out, "<code class=\"language-nix\">") ||
+      !file_contains(multi_out, "<h-k>let</h-k>") ||
+      !file_contains(multi_out, "<h-c># comment</h-c>") ||
+      !file_contains(multi_out, "<h-n>true</h-n>") ||
+      !file_contains(multi_out, "<h-p>$ </h-p>") ||
       file_contains(multi_out, "<script>alert(1)</script>") ||
       !file_contains(multi_out, "&lt;script&gt;alert(1)&lt;/script&gt;") ||
       file_contains(multi_out, "highlight.pack") ||
@@ -2336,6 +2336,165 @@ static int test_lighthouse_semantics_and_highlighting(void) {
   rm_rf(root);
   if (f == 0)
     printf("lighthouse semantics and highlighting test passed\n");
+  return f ? 1 : 0;
+}
+
+static int test_syntax_highlighting(void) {
+  int f = 0;
+  struct {
+    const char *name;
+    const char *lang;
+    const char *code;
+    const char *expect;
+    const char *forbid;
+  } cases[] = {
+      /* Nix: nested ${...} with quotes & primes (ruby.section.md regression) */
+      {"nix-nested-interp", "nix",
+       "\"--pg=${pkgs.lib.getExe' pkgs.\"pg_${v}\".bin \"pg\"}\"",
+       "<h-s>\"--pg=</h-s>${pkgs.lib.getExe' pkgs.<h-s>\"pg_</h-s>${v}"
+       "<h-s>\"</h-s>.bin <h-s>\"pg\"</h-s>}<h-s>\"</h-s>",
+       nullptr},
+      /* Nix: indented string escapes (''\n, ''$, ''') + ${...} */
+      {"nix-indented-escapes", "nix",
+       "s = ''\n  cp ${a} ''\\n ''$x '''y'''\n'';",
+       "<h-a>s</h-a> = <h-s>''\n  cp </h-s>${a}<h-s> ''\\n ''$x "
+       "'''y'''\n''</h-s>;",
+       nullptr},
+      /* Nix: paths, search paths, URIs, dotted attrs, after-dot suppression */
+      {"nix-paths-attrs", "nix",
+       "services.ssh.enable = true;\n"
+       "x = [ ./a.nix /etc/b foo/in.nix <nixpkgs> https://x.org/a/*b ];\n"
+       "y = pkgs.in + a.true;",
+       "<h-a>services.ssh.enable</h-a> = <h-n>true</h-n>;\n"
+       "<h-a>x</h-a> = [ <h-s>./a.nix</h-s> <h-s>/etc/b</h-s> "
+       "<h-s>foo/in.nix</h-s> "
+       "<h-s>&lt;nixpkgs&gt;</h-s> <h-s>https://x.org/a/*b</h-s> ];\n"
+       "<h-a>y</h-a> = pkgs.in + a.true;",
+       "<h-k>in</h-k>"},
+      /* ShellSession: root # prompt, getfacl # file:, odd apostrophe output,
+         nix-repl */
+      {"shellsession-prompts", "shell-session",
+       "$ echo hi\n"
+       "# file: dev/dri/card0\n"
+       "  while evaluating `pkgs' in a.nix:\n"
+       "# nixos-rebuild switch\n"
+       "  nix-repl> :l <nixpkgs>",
+       "<h-p>$ </h-p><h-n>echo</h-n> hi\n"
+       "# file: dev/dri/card0\n"
+       "  while evaluating `pkgs' in a.nix:\n"
+       "<h-p># </h-p>nixos-rebuild switch\n"
+       "  <h-p>nix-repl&gt; </h-p><h-k>:l</h-k> <h-s>&lt;nixpkgs&gt;</h-s>",
+       "<h-s>' in"},
+      /* Bash: backslash escape, nested $(...), heredoc */
+      {"bash-heredoc-interp", "bash",
+       "echo don\\'t \"$USER $(echo \"hi\")\"\ncat <<'EOF'\nit's # body\nEOF",
+       "<h-n>echo</h-n> don\\'t <h-s>\"</h-s><h-v>$USER</h-v><h-s> </h-s>"
+       "$(<h-n>echo</h-n> <h-s>\"hi\"</h-s>)<h-s>\"</h-s>\n"
+       "<h-n>cat</h-n> &lt;&lt;<h-n>'EOF'</h-n>\n<h-s>it's # "
+       "body\n</h-s><h-n>EOF</h-n>",
+       "<h-c>"},
+      /* Rust: lifetimes vs char literals, raw strings, nested comments, attrs
+       */
+      {"rust-lifetimes-raw", "rust",
+       "#[test]\nfn f<'a>(x: &'a str) { /* a /* b */ */ let s = r#\"a\"b\"#; "
+       "'λ' }",
+       "<h-n>#[test]</h-n>\n<h-k>fn</h-k> f&lt;<h-v>'a</h-v>&gt;(x: "
+       "&amp;<h-v>'a</h-v> "
+       "<h-n>str</h-n>) { <h-c>/* a /* b */ */</h-c> <h-k>let</h-k> s = "
+       "<h-s>r#\"a\"b\"#</h-s>; <h-s>'λ'</h-s> }",
+       nullptr},
+      /* C++: digit separators, raw string, multiline #define, no Rust/JS
+         pollution */
+      {"cpp-no-pollution", "cpp",
+       "#define A \\\n  1'000\nint let = R\"d(a)d\";",
+       "<h-n>#define A \\\n  1'000</h-n>\n<h-k>int</h-k> let = "
+       "<h-s>R\"d(a)d\"</h-s>;",
+       "<h-k>let</h-k>"},
+      /* Python: triple-quoted string, @decorator, no Ruby/Perl pollution */
+      {"python-triple", "python",
+       "@dec\ndef f(end, sub):\n  \"\"\"a\nb\"\"\"\n  return None",
+       "<h-n>@dec</h-n>\n<h-k>def</h-k> f(end, sub):\n  "
+       "<h-s>\"\"\"a\nb\"\"\"</h-s>\n  "
+       "<h-k>return</h-k> <h-n>None</h-n>",
+       "<h-k>end</h-k>"},
+      /* Go: raw backtick without backslash escape */
+      {"go-raw-backtick", "go", "s := `C:\\`\nreturn s",
+       "s := <h-s>`C:\\`</h-s>\n<h-k>return</h-k> s", nullptr},
+      /* JS: nested template literal */
+      {"js-template", "ts", "const x = `a ${`b${c}`}`;",
+       "<h-k>const</h-k> x = <h-s>`a "
+       "</h-s>${<h-s>`b</h-s>${c}<h-s>`</h-s>}<h-s>`</h-s>;",
+       nullptr},
+      /* JSON: keys, strings, negative numbers, literals */
+      {"json", "json", "{\"k\": -1.5e2, \"v\": true}",
+       "{<h-a>\"k\"</h-a>: <h-n>-1.5e2</h-n>, <h-a>\"v\"</h-a>: "
+       "<h-n>true</h-n>}",
+       nullptr},
+      /* YAML: #frag not a comment, doubled single quotes, --- marker */
+      {"yaml", "yaml", "---\nurl: http://a#b # cmt\nmsg: 'it''s'",
+       "<h-n>---</h-n>\n<h-a>url</h-a>: http://a#b <h-c># cmt</h-c>\n"
+       "<h-a>msg</h-a>: <h-s>'it''s'</h-s>",
+       nullptr},
+      /* TOML: no ; comment, raw single-quote, triple-quote, no yes literal */
+      {"toml", "toml", "[s]\np = 'C:\\'; # c\nf = yes",
+       "<h-t>[s]</h-t>\n<h-a>p</h-a> = <h-s>'C:\\'</h-s>; <h-c># c</h-c>\n"
+       "<h-a>f</h-a> = yes",
+       "<h-n>yes</h-n>"},
+      /* XML: CDATA, no backslash escape in attrs, flat non-nested tags */
+      {"xml", "xml", "<!-- c --><![CDATA[a>b]]><a k=\"\\\">x</a>",
+       "<h-c>&lt;!-- c --&gt;</h-c><h-s>&lt;![CDATA[a&gt;b]]&gt;</h-s>"
+       "&lt;<h-v>a</h-v> "
+       "<h-a>k</h-a>=<h-s>\"\\\"</h-s>&gt;x&lt;/<h-v>a</h-v>&gt;",
+       nullptr},
+      /* CSS: @media, --var, prop:, #hex, units, !important */
+      {"css", "css", "@media { --a: #fff; width: 10px !important; }",
+       "<h-k>@media</h-k> { <h-v>--a</h-v>: <h-n>#fff</h-n>; <h-a>width</h-a>: "
+       "<h-n>10px</h-n> <h-k>!important</h-k>; }",
+       nullptr},
+      /* SQL: case-insensitive kw + '' doubled escape */
+      {"sql", "SQL", "SELECT 'a''\\'; -- c",
+       "<h-k>SELECT</h-k> <h-s>'a''\\'</h-s>; <h-c>-- c</h-c>", nullptr},
+      /* Haskell: nested {- -} + prime identifier */
+      {"haskell", "haskell", "{- a {- b -} -}\nlet x' = 'c' in x'",
+       "<h-c>{- a {- b -} -}</h-c>\n<h-k>let</h-k> x' = <h-s>'c'</h-s> "
+       "<h-k>in</h-k> x'",
+       nullptr},
+      /* Lua: long bracket comment + string */
+      {"lua", "lua", "--[[ c ]] local s = [[hi]]",
+       "<h-c>--[[ c ]]</h-c> <h-k>local</h-k> s = <h-s>[[hi]]</h-s>", nullptr},
+      /* Diff: coalesced + and - blocks */
+      {"diff", "diff", "@@ -1 +1 @@\n-a\n-b\n+c\n+d",
+       "<h-n>@@ -1 +1 @@</h-n>\n<h-v>-a\n-b</h-v>\n<h-s>+c\n+d</h-s>", nullptr},
+      /* Markdown: fenced code protects # from heading highlight */
+      {"markdown", "md", "# H\n```sh\n# c\n```\n`x`",
+       "<h-t># H</h-t>\n<h-n>```sh</h-n>\n<h-s># "
+       "c</h-s>\n<h-n>```</h-n>\n<h-s>`x`</h-s>",
+       nullptr},
+      /* XSS safety: raw <script> and & escaped everywhere */
+      {"xss-nix", "nix", "x = \"<script>&</script>\"; # <b>",
+       "<h-a>x</h-a> = <h-s>\"&lt;script&gt;&amp;&lt;/script&gt;\"</h-s>; "
+       "<h-c># &lt;b&gt;</h-c>",
+       "<script>"},
+  };
+
+  MmdocBuf out;
+  mmdoc_buf_init(&out, 4096);
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    out.len = 0;
+    int rc = mmdoc_highlight_code(&out, cases[i].lang, strlen(cases[i].lang),
+                                  cases[i].code, strlen(cases[i].code));
+    if (rc != 0 || strcmp(out.data, cases[i].expect) != 0 ||
+        (cases[i].forbid != nullptr &&
+         strstr(out.data, cases[i].forbid) != nullptr)) {
+      printf("FAIL [%s]:\n  got : %s\n  want: %s\n", cases[i].name, out.data,
+             cases[i].expect);
+      f++;
+    }
+  }
+  mmdoc_buf_free(&out);
+  if (f == 0)
+    printf("syntax highlighting test passed (%zu cases)\n",
+           sizeof(cases) / sizeof(cases[0]));
   return f ? 1 : 0;
 }
 
@@ -2437,6 +2596,8 @@ int main(void) {
   num_failed += test_verification_regressions();
   num_tests++;
   num_failed += test_lighthouse_semantics_and_highlighting();
+  num_tests++;
+  num_failed += test_syntax_highlighting();
   num_tests++;
 
   printf("%d of %d tests passed.", num_tests - num_failed, num_tests);

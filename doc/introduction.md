@@ -37,16 +37,14 @@ and outputs
 ```text
 out
 ├── multi
-│   ├── a11y-dark.<hash>.css
-│   ├── a11y-light.<hash>.css
 │   ├── contributing
 │   │   ├── index.html
 │   │   └── index.md
+│   ├── favicon.svg
 │   ├── features
 │   │   ├── index.html
 │   │   └── index.md
 │   ├── fuse.basic.min.<hash>.js
-│   ├── highlight.pack.<hash>.js
 │   ├── index.html
 │   ├── index.md
 │   ├── install

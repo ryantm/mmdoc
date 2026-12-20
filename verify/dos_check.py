@@ -21,6 +21,11 @@ def gen_cases(n: int) -> dict[str, str]:
         "raw_html_unclosed": "<b>" * (n // 3) + "text\n",
         "raw_html_closers": "</main></div></section>" * (n // 23) + "\n",
         "escaped_pipes_table": "| a |\n| - |\n| " + "\\| " * (n // 3) + "|\n",
+        "hl_nix_nested_interp": "```nix\n" + '"${' * (n // 4) + "x" + '}"' * (n // 4) + "\n```\n",
+        "hl_nix_dotted_chain": "```nix\n" + "a." * (n // 2) + "b\n```\n",
+        "hl_rust_raw_unclosed": "```rust\nr" + "#" * 64 + '"' + ('"' + "#" * 63) * (n // 64) + "\n```\n",
+        "hl_bash_cmd_subst": "```bash\n" + "$(" * (n // 4) + "x" + ")" * (n // 4) + "\n```\n",
+        "hl_xml_comment_dash": "```xml\n<!--" + "-- " * (n // 3) + "\n```\n",
     }
 
 

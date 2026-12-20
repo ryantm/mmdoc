@@ -34,7 +34,7 @@ void mmdoc_buf_free(MmdocBuf *buf) {
   buf->cap = 0;
 }
 
-static int mmdoc_buf_reserve(MmdocBuf *buf, size_t extra) {
+int mmdoc_buf_reserve(MmdocBuf *buf, size_t extra) {
   size_t needed = 0;
   if (ckd_add(&needed, buf->len, extra) || ckd_add(&needed, needed, 1))
     return -1;
@@ -1606,11 +1606,11 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
       if (lang_len > 0) {
         if (buf_append(w->html, "<pre><code class=\"language-", 27) != 0 ||
             buf_append_html_escaped(w->html, lang, lang_len, 0) != 0 ||
-            buf_append(w->html, " hljs\">", 7) != 0) {
+            buf_append(w->html, "\">", 2) != 0) {
           w->failed = 1;
           return;
         }
-      } else if (buf_append(w->html, "<pre><code class=\"hljs\">", 24) != 0) {
+      } else if (buf_append(w->html, "<pre><code>", 11) != 0) {
         w->failed = 1;
         return;
       }

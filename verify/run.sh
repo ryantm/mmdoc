@@ -41,13 +41,29 @@ nix shell nixpkgs#cbmc nixpkgs#bitwuzla -c bash -euo pipefail -c '
     --memory-leak-check --unwind 8 --unwinding-assertions | tail -n 3
 
   echo "  -> fast_scan.h (buffer/tail/unaligned equivalence)"
-  for fn in proof_html proof_json proof_unescape proof_md proof_inline; do
+  for fn in proof_html proof_json proof_unescape proof_md proof_inline proof_scan_bytes; do
     echo "     * $fn"
     cbmc verify/cbmc/harness_fast_scan.c --function "$fn" $CFLAGS \
       -DMMDOC_SWAR_MD_MIN=8 -DMMDOC_SWAR_INLINE_MIN=8 \
       --bitwuzla --bounds-check --pointer-check --signed-overflow-check \
       --unwind 14 --unwinding-assertions | tail -n 3
   done
+
+  echo "  -> highlight.c (CHD-MPHF bounds, emitter round-trip, 9 primitive scanners)"
+  echo "     * proof_hl_mphf"
+  cbmc verify/cbmc/harness_highlight.c --function proof_hl_mphf $CFLAGS \
+    --bitwuzla --bounds-check --pointer-check --signed-overflow-check \
+    --unwind 18 --unwinding-assertions | tail -n 3
+  for fn in proof_hl_scan_str proof_hl_scan_misc; do
+    echo "     * $fn"
+    cbmc verify/cbmc/harness_highlight.c --function "$fn" $CFLAGS \
+      --object-bits 12 --bitwuzla --bounds-check --pointer-check \
+      --signed-overflow-check --unwind 9 --unwinding-assertions | tail -n 3
+  done
+  echo "     * proof_hl_emitter"
+  cbmc verify/cbmc/harness_highlight.c --function proof_hl_emitter $CFLAGS \
+    --bounds-check --pointer-check --signed-overflow-check \
+    --unwind 4 --unwindset check_roundtrip.0:16 | tail -n 3
 
   echo "  -> Opt-M1 patch-streaming writers (HTML & MD equivalence)"
   for fn in proof_html_patches proof_md_patches; do

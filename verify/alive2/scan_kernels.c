@@ -62,11 +62,56 @@ static inline unsigned ref_first_inline(uint64_t w) {
 
 unsigned first_html_no_sq(uint64_t w) { return ref_first_html(w, false); }
 unsigned first_html_with_sq(uint64_t w) { return ref_first_html(w, true); }
+unsigned first_html_text(uint64_t w) {
+  for (unsigned k = 0; k < 8; k++) {
+    unsigned char c = (unsigned char)((w >> (k * 8U)) & 0xFFU);
+    if (c == '&' || c == '<' || c == '>')
+      return k;
+  }
+  return 8;
+}
 unsigned first_json(uint64_t w) { return ref_first_json(w); }
 unsigned first_md_plain(uint64_t w) { return ref_first_md(w, false); }
 unsigned first_md_cell(uint64_t w) { return ref_first_md(w, true); }
 unsigned has_unescape(uint64_t w) { return ref_has_unescape(w); }
 unsigned first_inline(uint64_t w) { return ref_first_inline(w); }
+
+unsigned first_1byte(uint64_t w, uint8_t b1) {
+  for (unsigned k = 0; k < 8; k++) {
+    uint8_t c = (uint8_t)((w >> (k * 8U)) & 0xFFU);
+    if (c == b1)
+      return k;
+  }
+  return 8;
+}
+
+unsigned first_2bytes(uint64_t w, uint8_t b1, uint8_t b2) {
+  for (unsigned k = 0; k < 8; k++) {
+    uint8_t c = (uint8_t)((w >> (k * 8U)) & 0xFFU);
+    if (c == b1 || c == b2)
+      return k;
+  }
+  return 8;
+}
+
+unsigned first_3bytes(uint64_t w, uint8_t b1, uint8_t b2, uint8_t b3) {
+  for (unsigned k = 0; k < 8; k++) {
+    uint8_t c = (uint8_t)((w >> (k * 8U)) & 0xFFU);
+    if (c == b1 || c == b2 || c == b3)
+      return k;
+  }
+  return 8;
+}
+
+unsigned first_4bytes(uint64_t w, uint8_t b1, uint8_t b2, uint8_t b3,
+                      uint8_t b4) {
+  for (unsigned k = 0; k < 8; k++) {
+    uint8_t c = (uint8_t)((w >> (k * 8U)) & 0xFFU);
+    if (c == b1 || c == b2 || c == b3 || c == b4)
+      return k;
+  }
+  return 8;
+}
 
 #else
 
@@ -80,6 +125,10 @@ unsigned first_html_no_sq(uint64_t w) {
 
 unsigned first_html_with_sq(uint64_t w) {
   return mask_to_first(mmdoc_swar_html_mask(w, true));
+}
+
+unsigned first_html_text(uint64_t w) {
+  return mask_to_first(mmdoc_swar_html_text_mask(w));
 }
 
 unsigned first_json(uint64_t w) {
@@ -100,6 +149,23 @@ unsigned has_unescape(uint64_t w) {
 
 unsigned first_inline(uint64_t w) {
   return mask_to_first(mmdoc_swar_inline_mask(w));
+}
+
+unsigned first_1byte(uint64_t w, uint8_t b1) {
+  return mask_to_first(mmdoc_swar_1byte_mask(w, b1));
+}
+
+unsigned first_2bytes(uint64_t w, uint8_t b1, uint8_t b2) {
+  return mask_to_first(mmdoc_swar_2byte_mask(w, b1, b2));
+}
+
+unsigned first_3bytes(uint64_t w, uint8_t b1, uint8_t b2, uint8_t b3) {
+  return mask_to_first(mmdoc_swar_3byte_mask(w, b1, b2, b3));
+}
+
+unsigned first_4bytes(uint64_t w, uint8_t b1, uint8_t b2, uint8_t b3,
+                      uint8_t b4) {
+  return mask_to_first(mmdoc_swar_4byte_mask(w, b1, b2, b3, b4));
 }
 
 #endif

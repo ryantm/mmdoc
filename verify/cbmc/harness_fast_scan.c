@@ -112,3 +112,38 @@ void proof_inline(void) {
   assert(mmdoc_scan_inline_clean(buf + off, len - off) ==
          ref_scan_inline(buf + off, len - off));
 }
+
+void proof_scan_bytes(void) {
+  char buf[11];
+  size_t len = nondet_size();
+  __CPROVER_assume(len <= sizeof(buf));
+  for (size_t i = 0; i < len; i++)
+    buf[i] = (char)nondet_uchar();
+  size_t off = nondet_size();
+  __CPROVER_assume(off <= len);
+  uint8_t b1 = nondet_uchar();
+  uint8_t b2 = nondet_uchar();
+  uint8_t b3 = nondet_uchar();
+  uint8_t b4 = nondet_uchar();
+  const char *p = buf + off;
+  size_t n = len - off;
+  size_t r1 = 0, r2 = 0, r3 = 0, r4 = 0;
+  while (r1 < n && (uint8_t)p[r1] != b1)
+    r1++;
+  while (r2 < n && (uint8_t)p[r2] != b1 && (uint8_t)p[r2] != b2)
+    r2++;
+  while (r3 < n && (uint8_t)p[r3] != b1 && (uint8_t)p[r3] != b2 &&
+         (uint8_t)p[r3] != b3)
+    r3++;
+  while (r4 < n && (uint8_t)p[r4] != b1 && (uint8_t)p[r4] != b2 &&
+         (uint8_t)p[r4] != b3 && (uint8_t)p[r4] != b4)
+    r4++;
+  assert(mmdoc_scan_byte(p, n, b1) == r1);
+  assert(mmdoc_scan_2bytes(p, n, b1, b2) == r2);
+  assert(mmdoc_scan_3bytes(p, n, b1, b2, b3) == r3);
+  assert(mmdoc_scan_4bytes(p, n, b1, b2, b3, b4) == r4);
+  size_t rt = 0;
+  while (rt < n && p[rt] != '&' && p[rt] != '<' && p[rt] != '>')
+    rt++;
+  assert(mmdoc_scan_html_text_clean(p, n) == rt);
+}

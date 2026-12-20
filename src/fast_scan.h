@@ -41,6 +41,13 @@ static inline uint64_t mmdoc_swar_html_mask(uint64_t w, bool esc_sq) {
   return m & MMDOC_SWAR_HI;
 }
 
+static inline uint64_t mmdoc_swar_html_text_mask(uint64_t w) {
+  /* HTML5 Data State (text content inside <code>): only '<', '>', '&'. */
+  uint64_t lt_gt = w & ~(MMDOC_SWAR_LO * 0x02ULL);
+  return (mmdoc_swar_byte_bits(lt_gt, '<') | mmdoc_swar_byte_bits(w, '&')) &
+         MMDOC_SWAR_HI;
+}
+
 static inline uint64_t mmdoc_swar_json_mask(uint64_t w) {
   uint64_t m = mmdoc_swar_less_bits(w, 0x20) | mmdoc_swar_byte_bits(w, '"') |
                mmdoc_swar_byte_bits(w, '\\');
@@ -84,6 +91,30 @@ static inline uint64_t mmdoc_swar_inline_mask(uint64_t w) {
       mmdoc_swar_byte_bits(w, '!') | mmdoc_swar_byte_bits(w, '&') |
       mmdoc_swar_byte_bits(w, '<') | mmdoc_swar_byte_bits(w, '`');
   return m & MMDOC_SWAR_HI;
+}
+
+static inline uint64_t mmdoc_swar_1byte_mask(uint64_t w, uint8_t b1) {
+  return mmdoc_swar_byte_bits(w, b1) & MMDOC_SWAR_HI;
+}
+
+static inline uint64_t mmdoc_swar_2byte_mask(uint64_t w, uint8_t b1,
+                                             uint8_t b2) {
+  return (mmdoc_swar_byte_bits(w, b1) | mmdoc_swar_byte_bits(w, b2)) &
+         MMDOC_SWAR_HI;
+}
+
+static inline uint64_t mmdoc_swar_3byte_mask(uint64_t w, uint8_t b1, uint8_t b2,
+                                             uint8_t b3) {
+  return (mmdoc_swar_byte_bits(w, b1) | mmdoc_swar_byte_bits(w, b2) |
+          mmdoc_swar_byte_bits(w, b3)) &
+         MMDOC_SWAR_HI;
+}
+
+static inline uint64_t mmdoc_swar_4byte_mask(uint64_t w, uint8_t b1, uint8_t b2,
+                                             uint8_t b3, uint8_t b4) {
+  return (mmdoc_swar_byte_bits(w, b1) | mmdoc_swar_byte_bits(w, b2) |
+          mmdoc_swar_byte_bits(w, b3) | mmdoc_swar_byte_bits(w, b4)) &
+         MMDOC_SWAR_HI;
 }
 
 /* ---- Scalar byte predicates (used for Alive2 & CBMC reference proofs) ---- */
@@ -259,6 +290,115 @@ static inline size_t mmdoc_scan_inline_clean(const char *s, size_t len) {
   }
   while (i < len && !mmdoc_lut_inline[(unsigned char)s[i]])
     i++;
+  return i;
+}
+
+static inline size_t mmdoc_scan_byte(const char *s, size_t len, uint8_t b1) {
+  size_t i = 0;
+  while (i + 8 <= len) {
+    uint64_t w;
+    memcpy(&w, s + i, sizeof(w));
+    uint64_t mask = mmdoc_swar_1byte_mask(w, b1);
+    if (mask != 0) {
+#if MMDOC_SWAR_HAS_FAST_OFFSET
+      return i + MMDOC_SWAR_FIRST_BYTE(mask);
+#else
+      break;
+#endif
+    }
+    i += 8;
+  }
+  while (i < len && (uint8_t)s[i] != b1)
+    i++;
+  return i;
+}
+
+static inline size_t mmdoc_scan_2bytes(const char *s, size_t len, uint8_t b1,
+                                       uint8_t b2) {
+  size_t i = 0;
+  while (i + 8 <= len) {
+    uint64_t w;
+    memcpy(&w, s + i, sizeof(w));
+    uint64_t mask = mmdoc_swar_2byte_mask(w, b1, b2);
+    if (mask != 0) {
+#if MMDOC_SWAR_HAS_FAST_OFFSET
+      return i + MMDOC_SWAR_FIRST_BYTE(mask);
+#else
+      break;
+#endif
+    }
+    i += 8;
+  }
+  while (i < len && (uint8_t)s[i] != b1 && (uint8_t)s[i] != b2)
+    i++;
+  return i;
+}
+
+static inline size_t mmdoc_scan_3bytes(const char *s, size_t len, uint8_t b1,
+                                       uint8_t b2, uint8_t b3) {
+  size_t i = 0;
+  while (i + 8 <= len) {
+    uint64_t w;
+    memcpy(&w, s + i, sizeof(w));
+    uint64_t mask = mmdoc_swar_3byte_mask(w, b1, b2, b3);
+    if (mask != 0) {
+#if MMDOC_SWAR_HAS_FAST_OFFSET
+      return i + MMDOC_SWAR_FIRST_BYTE(mask);
+#else
+      break;
+#endif
+    }
+    i += 8;
+  }
+  while (i < len && (uint8_t)s[i] != b1 && (uint8_t)s[i] != b2 &&
+         (uint8_t)s[i] != b3)
+    i++;
+  return i;
+}
+
+static inline size_t mmdoc_scan_4bytes(const char *s, size_t len, uint8_t b1,
+                                       uint8_t b2, uint8_t b3, uint8_t b4) {
+  size_t i = 0;
+  while (i + 8 <= len) {
+    uint64_t w;
+    memcpy(&w, s + i, sizeof(w));
+    uint64_t mask = mmdoc_swar_4byte_mask(w, b1, b2, b3, b4);
+    if (mask != 0) {
+#if MMDOC_SWAR_HAS_FAST_OFFSET
+      return i + MMDOC_SWAR_FIRST_BYTE(mask);
+#else
+      break;
+#endif
+    }
+    i += 8;
+  }
+  while (i < len && (uint8_t)s[i] != b1 && (uint8_t)s[i] != b2 &&
+         (uint8_t)s[i] != b3 && (uint8_t)s[i] != b4)
+    i++;
+  return i;
+}
+
+static inline size_t mmdoc_scan_html_text_clean(const char *s, size_t len) {
+  size_t i = 0;
+  while (i + 8 <= len) {
+    uint64_t w;
+    memcpy(&w, s + i, sizeof(w));
+    uint64_t mask = mmdoc_swar_html_text_mask(w);
+    if (mask != 0) {
+#if MMDOC_SWAR_HAS_FAST_OFFSET
+      return i + MMDOC_SWAR_FIRST_BYTE(mask);
+#else
+      break;
+#endif
+    }
+    i += 8;
+  }
+  while (i < len) {
+    unsigned char c = (unsigned char)s[i];
+    if (c == '&' || c == '<' || c == '>')
+      break;
+    i++;
+  }
   return i;
 }
 
