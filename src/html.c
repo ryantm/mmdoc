@@ -143,20 +143,8 @@ int html_js(FILE *file) {
   return fputs("</script>\n", file) == EOF ? -1 : 0;
 }
 
-int html_highlight_js(FILE *file) {
-  if (fputs("<script>\n", file) == EOF)
-    return -1;
-  if (asset_write_to_file(file, ASSET_HIGHLIGHT_PACK_JS) != 0)
-    return -1;
-  return fputs("hljs.highlightAll()\n</script>\n", file) == EOF ? -1 : 0;
-}
-
 int html_css(FILE *file) {
   if (fputs("<style>\n", file) == EOF)
-    return -1;
-  if (asset_write_to_file(file, ASSET_A11Y_DARK_CSS) != 0)
-    return -1;
-  if (asset_write_to_file(file, ASSET_A11Y_LIGHT_CSS) != 0)
     return -1;
   if (asset_write_to_file(file, ASSET_MMDOC_CSS) != 0)
     return -1;

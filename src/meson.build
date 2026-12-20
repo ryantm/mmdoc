@@ -4,6 +4,7 @@ src = [
   'asset.c',
   'build.c',
   'files.c',
+  'highlight.c',
   'html.c',
   'inputs.c',
   'md.c',

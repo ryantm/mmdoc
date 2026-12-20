@@ -18,7 +18,11 @@ static int write_single_header(FILE *index_file, Inputs inputs,
             "initial-scale=1.0, viewport-fit=cover'>\n",
             index_file) == EOF ||
       html_theme_init(index_file) != 0 ||
-      fputs("    <link rel='icon' href='favicon.svg'>\n", index_file) == EOF ||
+      fputs("    <meta name='description' content='", index_file) == EOF ||
+      html_write_escaped(index_file, inputs.project_name) != 0 ||
+      fputs(" documentation'>\n"
+            "    <link rel='icon' href='favicon.svg'>\n",
+            index_file) == EOF ||
       html_css(index_file) != 0 || fputs("    <title>", index_file) == EOF ||
       html_write_escaped(index_file, inputs.project_name) != 0 ||
       fputs("</title>\n"
@@ -65,14 +69,13 @@ static int write_single_header(FILE *index_file, Inputs inputs,
   return 0;
 }
 
-static int write_single_footer(FILE *index_file, bool has_code_block) {
+static int write_single_footer(FILE *index_file) {
   if (fputs("        </main>\n"
             "      </div>\n"
             "      </section>\n"
             "    </div>\n",
             index_file) == EOF ||
       html_js(index_file) != 0 ||
-      (has_code_block && html_highlight_js(index_file) != 0) ||
       fputs("  </body>\n"
             "</html>\n",
             index_file) == EOF)
@@ -117,10 +120,14 @@ int mmdoc_single_stream_write_chapter(MmdocSingleStream *stream,
                                       bool has_code_block) {
   if (stream->failed || stream->file == nullptr)
     return -1;
-  if (single_html->len > 0 && fwrite(single_html->data, 1, single_html->len,
-                                     stream->file) != single_html->len) {
-    stream->failed = true;
-    return -1;
+  if (single_html->len > 0) {
+    if (fputs("<div class='mmdoc-chapter'>\n", stream->file) == EOF ||
+        fwrite(single_html->data, 1, single_html->len, stream->file) !=
+            single_html->len ||
+        fputs("</div>\n", stream->file) == EOF) {
+      stream->failed = true;
+      return -1;
+    }
   }
   stream->has_code_block = stream->has_code_block || has_code_block;
   return 0;
@@ -130,7 +137,7 @@ int mmdoc_single_stream_finish(MmdocSingleStream *stream) {
   if (stream->file == nullptr)
     return -1;
   bool failed = stream->failed;
-  if (!failed && write_single_footer(stream->file, stream->has_code_block) != 0)
+  if (!failed && write_single_footer(stream->file) != 0)
     failed = true;
   if (ferror(stream->file))
     failed = true;

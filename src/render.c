@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "render.h"
 #include "fast_scan.h"
+#include "highlight.h"
 #include "html.h"
 #include "md.h"
 #include "types.h"
@@ -64,6 +65,10 @@ static inline int buf_append(MmdocBuf *buf, const char *data, size_t len) {
   buf->len += len;
   buf->data[buf->len] = '\0';
   return 0;
+}
+
+int mmdoc_buf_append(MmdocBuf *buf, const char *data, size_t len) {
+  return buf_append(buf, data, len);
 }
 
 static inline int buf_append_str(MmdocBuf *buf, const char *str) {
@@ -225,6 +230,11 @@ static int buf_append_html_escaped(MmdocBuf *out, const char *s, size_t len,
   return 0;
 }
 
+int mmdoc_buf_append_html_escaped(MmdocBuf *out, const char *s, size_t len,
+                                  bool esc_sq) {
+  return buf_append_html_escaped(out, s, len, esc_sq);
+}
+
 static constexpr unsigned char href_safe_lut[256] = {
     ['!'] = 1, ['#'] = 1, ['$'] = 1, ['%'] = 1, ['&'] = 2, ['\''] = 1,
     ['('] = 1, [')'] = 1, ['*'] = 1, ['+'] = 1, [','] = 1, ['-'] = 1,
@@ -344,6 +354,8 @@ typedef struct {
   int dual_mode;
   int print_warnings_stderr;
   int balance_raw_html;
+  int toc_mode;
+  int last_heading_level;
   int record_current_page_slots;
   int in_anchor;
   MmdocHtmlPatch *patches;
@@ -787,7 +799,212 @@ typedef struct {
   uint8_t exiting;
   uint8_t saved_in_anchor;
   size_t raw_scope_base;
+  size_t link_text_start;
 } InlineFrame;
+
+static bool ci_equals_lit(const char *s, size_t len, const char *lit) {
+  size_t ll = strlen(lit);
+  if (len != ll)
+    return false;
+  for (size_t i = 0; i < len; i++) {
+    if (tolower((unsigned char)s[i]) != (unsigned char)lit[i])
+      return false;
+  }
+  return true;
+}
+
+static bool text_is_bare_http_url(const char *s, size_t len) {
+  if (len < 8)
+    return false;
+  bool http = (ci_equals_lit(s, 7, "http://") ||
+               (len >= 9 && ci_equals_lit(s, 8, "https://")));
+  if (!http)
+    return false;
+  for (size_t i = 0; i < len; i++) {
+    if (isspace((unsigned char)s[i]))
+      return false;
+  }
+  return true;
+}
+
+static bool text_is_generic_link_label(const char *s, size_t len) {
+  static const char *const generic[] = {
+      "click here", "click this",  "go",
+      "here",       "information", "learn more",
+      "more",       "more info",   "more information",
+      "right here", "read more",   "see more",
+      "start",      "this",        nullptr,
+  };
+  for (size_t i = 0; generic[i] != nullptr; i++) {
+    if (ci_equals_lit(s, len, generic[i]))
+      return true;
+  }
+  return false;
+}
+
+static void html_append_link_context_text(HtmlWriter *w, const char *text,
+                                          size_t tlen, const char *url,
+                                          size_t ulen) {
+  if (!w->balance_raw_html || ulen == 0)
+    return;
+  if ((ulen >= 7 && ci_equals_lit(url, 7, "mailto:")) ||
+      (ulen >= 11 && ci_equals_lit(url, 11, "javascript:")))
+    return;
+
+  while (tlen > 0 && isspace((unsigned char)text[0])) {
+    text++;
+    tlen--;
+  }
+  while (tlen > 0 && isspace((unsigned char)text[tlen - 1]))
+    tlen--;
+  if (tlen == 0)
+    return;
+
+  if (text_is_bare_http_url(text, tlen)) {
+    if (buf_append(w->html,
+                   "<span class='visually-hidden'> (external link)</span>",
+                   53) != 0)
+      w->failed = 1;
+    return;
+  }
+  if (!text_is_generic_link_label(text, tlen))
+    return;
+
+  /* Extract host for external http(s) links; otherwise add " documentation". */
+  size_t scheme = 0;
+  if (ulen > 8 && ci_equals_lit(url, 8, "https://"))
+    scheme = 8;
+  else if (ulen > 7 && ci_equals_lit(url, 7, "http://"))
+    scheme = 7;
+
+  if (scheme > 0) {
+    size_t he = scheme;
+    while (he < ulen && url[he] != '/' && url[he] != '?' && url[he] != '#')
+      he++;
+    if (he > scheme) {
+      if (buf_append(w->html, "<span class='visually-hidden'> (", 32) != 0 ||
+          buf_append_html_escaped(w->html, url + scheme, he - scheme, 0) != 0 ||
+          buf_append(w->html, ")</span>", 8) != 0)
+        w->failed = 1;
+      return;
+    }
+  }
+  if (buf_append(w->html, "<span class='visually-hidden'> documentation</span>",
+                 51) != 0)
+    w->failed = 1;
+}
+
+static void html_append_empty_link_fallback(HtmlWriter *w, const char *url,
+                                            size_t ulen) {
+  if (ulen > 1 && url[0] == '#') {
+    if (buf_append(w->html, "<span class='visually-hidden'>", 30) != 0 ||
+        buf_append_html_escaped(w->html, url + 1, ulen - 1, 0) != 0 ||
+        buf_append(w->html, "</span>", 7) != 0)
+      w->failed = 1;
+    return;
+  }
+  const char *hash = memchr(url, '#', ulen);
+  if (hash != nullptr) {
+    size_t flen = (size_t)((url + ulen) - (hash + 1));
+    if (flen > 0) {
+      if (buf_append(w->html, "<span class='visually-hidden'>", 30) != 0 ||
+          buf_append_html_escaped(w->html, hash + 1, flen, 0) != 0 ||
+          buf_append(w->html, "</span>", 7) != 0)
+        w->failed = 1;
+      return;
+    }
+  }
+  size_t scheme = 0;
+  if (ulen > 8 && ci_equals_lit(url, 8, "https://"))
+    scheme = 8;
+  else if (ulen > 7 && ci_equals_lit(url, 7, "http://"))
+    scheme = 7;
+  if (scheme > 0) {
+    size_t he = scheme;
+    while (he < ulen && url[he] != '/' && url[he] != '?' && url[he] != '#')
+      he++;
+    if (he > scheme) {
+      if (buf_append(w->html, "<span class='visually-hidden'>Link to ", 38) !=
+              0 ||
+          buf_append_html_escaped(w->html, url + scheme, he - scheme, 0) != 0 ||
+          buf_append(w->html, "</span>", 7) != 0)
+        w->failed = 1;
+      return;
+    }
+  }
+  if (buf_append(w->html, "<span class='visually-hidden'>Reference link</span>",
+                 51) != 0)
+    w->failed = 1;
+}
+
+static void html_append_link_context_html(HtmlWriter *w, size_t html_start,
+                                          const char *url, size_t ulen) {
+  if (!w->balance_raw_html || w->failed || html_start > w->html->len)
+    return;
+  const char *src = w->html->data + html_start;
+  size_t slen = w->html->len - html_start;
+  if (slen == 0) {
+    html_append_empty_link_fallback(w, url, ulen);
+    return;
+  }
+  /* Extract visible text (stripping HTML tags) into a tiny stack buffer; any
+   * label > 64 bytes cannot match a generic word, and bare URLs start with
+   * http:// or https://. */
+  char plain[128];
+  size_t plen = 0;
+  bool in_tag = false;
+  bool has_img = false;
+  bool overflow = false;
+  for (size_t i = 0; i < slen; i++) {
+    if (src[i] == '<') {
+      in_tag = true;
+      if (i + 4 <= slen && memcmp(src + i, "<img", 4) == 0)
+        has_img = true;
+      continue;
+    }
+    if (in_tag) {
+      if (src[i] == '>')
+        in_tag = false;
+      continue;
+    }
+    if (plen < sizeof(plain)) {
+      plain[plen++] = src[i];
+    } else {
+      overflow = true;
+      break;
+    }
+  }
+  if (overflow) {
+    /* Still detect long bare http(s):// URLs with no whitespace */
+    if (text_is_bare_http_url(plain, plen)) {
+      bool has_ws = false;
+      for (size_t i = 0; i < slen; i++) {
+        if (isspace((unsigned char)src[i])) {
+          has_ws = true;
+          break;
+        }
+      }
+      if (!has_ws &&
+          buf_append(w->html,
+                     "<span class='visually-hidden'> (external link)</span>",
+                     53) != 0)
+        w->failed = 1;
+    }
+    return;
+  }
+  size_t non_ws = 0;
+  for (size_t i = 0; i < plen; i++) {
+    if (!isspace((unsigned char)plain[i])) {
+      non_ws++;
+      break;
+    }
+  }
+  if (non_ws == 0 && !has_img) {
+    html_append_empty_link_fallback(w, url, ulen);
+    return;
+  }
+  html_append_link_context_text(w, plain, plen, url, ulen);
+}
 
 static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
   if (w->failed)
@@ -832,6 +1049,11 @@ static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
           close_len = 7;
           break;
         case MD_LINK:
+          if (w->balance_raw_html) {
+            const char *lurl = md_aux_ptr(doc, n);
+            html_append_link_context_html(w, f.link_text_start, lurl,
+                                          n->aux_len);
+          }
           close_tag = "</a>";
           close_len = 4;
           break;
@@ -1071,13 +1293,18 @@ static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
         size_t tl = strlen(auto_title);
         if (buf_append_html_escaped(w->html, auto_title, tl, 0) != 0 ||
             (w->plain != nullptr &&
-             buf_append(w->plain, auto_title, tl) != 0) ||
-            buf_append(w->html, "</a>", 4) != 0) {
+             buf_append(w->plain, auto_title, tl) != 0)) {
+          w->failed = 1;
+          break;
+        }
+        html_append_link_context_text(w, auto_title, tl, url, ulen);
+        if (!w->failed && buf_append(w->html, "</a>", 4) != 0) {
           w->failed = 1;
           break;
         }
       } else {
         size_t child_scope = w->raw_tags_used;
+        size_t link_text_start = w->html->len;
         uint8_t prev_anchor = (uint8_t)w->in_anchor;
         w->in_anchor = 1;
         if (sp + 2 > cap) {
@@ -1101,6 +1328,7 @@ static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
             .exiting = 1,
             .saved_in_anchor = prev_anchor,
             .raw_scope_base = child_scope,
+            .link_text_start = link_text_start,
         };
         if (n->first_child != 0) {
           stack[sp++] = (InlineFrame){
@@ -1139,8 +1367,12 @@ static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
           break;
         }
       }
-      if (buf_append(w->html, " />", 3) != 0)
+      if (w->balance_raw_html) {
+        if (buf_append(w->html, " decoding=\"async\" />", 20) != 0)
+          w->failed = 1;
+      } else if (buf_append(w->html, " />", 3) != 0) {
         w->failed = 1;
+      }
       break;
     }
     default:
@@ -1191,7 +1423,73 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
       w->failed = 1;
       return;
     }
-    char lvl = (char)('0' + (n->info >= 1 && n->info <= 6 ? n->info : 1));
+    int raw_lvl = (n->info >= 1 && n->info <= 6) ? (int)n->info : 1;
+    if (w->toc_mode) {
+      char cls[40];
+      int cl = snprintf(cls, sizeof(cls),
+                        "<p class='sidebar-heading sidebar-h%d'", raw_lvl);
+      if (buf_append(w->html, cls, (size_t)cl) != 0) {
+        w->failed = 1;
+        return;
+      }
+      if (n->aux_len > 0) {
+        const char *anc = md_aux_ptr(doc, n);
+        if (buf_append(w->html, " id='", 5) != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "'><a href='", 11) != 0) {
+          w->failed = 1;
+          return;
+        }
+        if (w->record_current_page_slots) {
+          html_push_url_slot(w, w->html->len);
+        } else if (w->dual_mode && w->chapter != nullptr) {
+          html_push_patch(w, w->html->len, w->chapter->multipage_url);
+        } else if (w->heading_prefix != nullptr &&
+                   buf_append_str(w->html, w->heading_prefix) != 0) {
+          w->failed = 1;
+          return;
+        }
+        if (w->failed || buf_append_char(w->html, '#') != 0 ||
+            buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
+            buf_append(w->html, "'>\n", 3) != 0) {
+          w->failed = 1;
+          return;
+        }
+        int saved_anchor = w->in_anchor;
+        w->in_anchor = 1;
+        html_render_inlines(w, id);
+        w->in_anchor = saved_anchor;
+        if (!w->failed && buf_append(w->html, "\n</a></p>\n", 10) != 0)
+          w->failed = 1;
+      } else {
+        if (buf_append_char(w->html, '>') != 0) {
+          w->failed = 1;
+          return;
+        }
+        html_render_inlines(w, id);
+        if (!w->failed && buf_append(w->html, "</p>\n", 5) != 0)
+          w->failed = 1;
+      }
+      break;
+    }
+
+    int emit_lvl = raw_lvl;
+    if (w->balance_raw_html) {
+      int max_allowed =
+          (w->last_heading_level == 0)
+              ? 2
+              : (w->last_heading_level < 6 ? w->last_heading_level + 1 : 6);
+      if (emit_lvl > max_allowed)
+        emit_lvl = max_allowed;
+      w->last_heading_level = emit_lvl;
+    }
+    char lvl = (char)('0' + emit_lvl);
+    char cls_attr[16] = "";
+    size_t cls_len = 0;
+    if (emit_lvl != raw_lvl)
+      cls_len = (size_t)snprintf(cls_attr, sizeof(cls_attr), " class='md-h%d'",
+                                 raw_lvl);
+
     if (n->aux_len > 0) {
       const char *anc = md_aux_ptr(doc, n);
       bool has_inner_link = subtree_has_link(doc, id);
@@ -1200,7 +1498,9 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         if (buf_append(w->html, open, 4) != 0 ||
             buf_append(w->html, "id='", 4) != 0 ||
             buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
-            buf_append(w->html, "'><a href='", 11) != 0) {
+            buf_append_char(w->html, '\'') != 0 ||
+            (cls_len > 0 && buf_append(w->html, cls_attr, cls_len) != 0) ||
+            buf_append(w->html, "><a href='", 10) != 0) {
           w->failed = 1;
           return;
         }
@@ -1231,7 +1531,9 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         if (buf_append(w->html, open, 4) != 0 ||
             buf_append(w->html, "id='", 4) != 0 ||
             buf_append_html_escaped(w->html, anc, n->aux_len, 1) != 0 ||
-            buf_append(w->html, "'>\n", 3) != 0) {
+            buf_append_char(w->html, '\'') != 0 ||
+            (cls_len > 0 && buf_append(w->html, cls_attr, cls_len) != 0) ||
+            buf_append(w->html, ">\n", 2) != 0) {
           w->failed = 1;
           return;
         }
@@ -1262,8 +1564,10 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
           w->failed = 1;
       }
     } else {
-      char open[4] = {'<', 'h', lvl, '>'};
-      if (buf_append(w->html, open, 4) != 0) {
+      char open[3] = {'<', 'h', lvl};
+      if (buf_append(w->html, open, 3) != 0 ||
+          (cls_len > 0 && buf_append(w->html, cls_attr, cls_len) != 0) ||
+          buf_append_char(w->html, '>') != 0) {
         w->failed = 1;
         return;
       }
@@ -1288,15 +1592,35 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         return;
       }
     }
+    const char *lang = nullptr;
+    size_t lang_len = 0;
     if (n->aux_len > 0) {
       const char *info = md_aux_ptr(doc, n);
-      size_t lang_len = 0;
       while (lang_len < n->aux_len && info[lang_len] != ' ' &&
              info[lang_len] != '\t')
         lang_len++;
+      if (lang_len > 0)
+        lang = info;
+    }
+    if (w->balance_raw_html) {
       if (lang_len > 0) {
         if (buf_append(w->html, "<pre><code class=\"language-", 27) != 0 ||
-            buf_append_html_escaped(w->html, info, lang_len, 0) != 0 ||
+            buf_append_html_escaped(w->html, lang, lang_len, 0) != 0 ||
+            buf_append(w->html, " hljs\">", 7) != 0) {
+          w->failed = 1;
+          return;
+        }
+      } else if (buf_append(w->html, "<pre><code class=\"hljs\">", 24) != 0) {
+        w->failed = 1;
+        return;
+      }
+      if (mmdoc_highlight_code(w->html, lang, lang_len, p, n->text_len) != 0 ||
+          buf_append(w->html, "</code></pre>\n", 14) != 0)
+        w->failed = 1;
+    } else {
+      if (lang_len > 0) {
+        if (buf_append(w->html, "<pre><code class=\"language-", 27) != 0 ||
+            buf_append_html_escaped(w->html, lang, lang_len, 0) != 0 ||
             buf_append(w->html, "\">", 2) != 0) {
           w->failed = 1;
           return;
@@ -1305,13 +1629,10 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         w->failed = 1;
         return;
       }
-    } else if (buf_append(w->html, "<pre><code>", 11) != 0) {
-      w->failed = 1;
-      return;
+      if (buf_append_html_escaped(w->html, p, n->text_len, 0) != 0 ||
+          buf_append(w->html, "</code></pre>\n", 14) != 0)
+        w->failed = 1;
     }
-    if (buf_append_html_escaped(w->html, p, n->text_len, 0) != 0 ||
-        buf_append(w->html, "</code></pre>\n", 14) != 0)
-      w->failed = 1;
     break;
   }
 
@@ -1410,7 +1731,7 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
     if (ex != nullptr && ex->str_len > 0) {
       const char *anc = ex->str_in_pool ? (doc->pool + ex->str_off)
                                         : (doc->src + ex->str_off);
-      if (buf_append(w->html, "<h3 id='", 8) != 0 ||
+      if (buf_append(w->html, "<p id='", 7) != 0 ||
           buf_append_html_escaped(w->html, anc, ex->str_len, 1) != 0 ||
           buf_append(w->html, "' class='title'><a href='", 25) != 0) {
         w->failed = 1;
@@ -1439,12 +1760,12 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
           return;
         }
       }
-      if (buf_append(w->html, "</a></h3>\n", 10) != 0) {
+      if (buf_append(w->html, "</a></p>\n", 9) != 0) {
         w->failed = 1;
         return;
       }
     } else {
-      if (buf_append(w->html, "<h3 class='title'>", 18) != 0) {
+      if (buf_append(w->html, "<p class='title'>", 17) != 0) {
         w->failed = 1;
         return;
       }
@@ -1456,7 +1777,7 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
           return;
         }
       }
-      if (buf_append(w->html, "</h3>\n", 6) != 0) {
+      if (buf_append(w->html, "</p>\n", 5) != 0) {
         w->failed = 1;
         return;
       }
@@ -1581,11 +1902,34 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
 static void html_render_blocks(HtmlWriter *w, uint32_t parent, int tight) {
   size_t saved_scope = w->raw_scope_base;
   w->raw_scope_base = w->raw_tags_used;
+  bool chunk_sections = (w->balance_raw_html && !w->toc_mode && parent == 1);
+  bool in_section = false;
+  size_t block_idx = 0;
+  size_t sec_blocks = 0;
   for (uint32_t c = w->doc->nodes[parent].first_child; !w->failed && c != 0;
        c = w->doc->nodes[c].next_sibling) {
+    if (chunk_sections && block_idx >= 20 &&
+        w->doc->nodes[c].type == MD_HEADING &&
+        (!in_section || sec_blocks >= 24)) {
+      if (in_section) {
+        html_close_raw_tags_to(w, w->raw_scope_base);
+        if (!w->failed && buf_append(w->html, "</div>\n", 7) != 0)
+          w->failed = 1;
+      }
+      if (!w->failed &&
+          buf_append(w->html, "<div class='mmdoc-section'>\n", 28) != 0)
+        w->failed = 1;
+      in_section = true;
+      sec_blocks = 0;
+    }
     html_render_block_ex(w, c, tight, 0, 0);
+    block_idx++;
+    if (in_section)
+      sec_blocks++;
   }
   html_close_raw_tags_to(w, w->raw_scope_base);
+  if (in_section && !w->failed && buf_append(w->html, "</div>\n", 7) != 0)
+    w->failed = 1;
   w->raw_scope_base = saved_scope;
 }
 
@@ -2402,6 +2746,7 @@ int mmdoc_render_toc_multipage_from_doc(const MdDoc *doc, const char *file_path,
       .dual_mode = 0,
       .print_warnings_stderr = 1,
       .balance_raw_html = 1,
+      .toc_mode = 1,
       .record_current_page_slots = 1,
   };
   html_render_blocks(&hw, 1, 0);
@@ -2434,7 +2779,7 @@ static int render_doc_to_buf_impl(const MdDoc *doc, const char *file_path,
                                   render_type type,
                                   AnchorLocationArray anchor_locations,
                                   const char *multipage_url, MmdocBuf *out_html,
-                                  int balance_raw_html) {
+                                  int balance_raw_html, int toc_mode) {
   *out_html = (MmdocBuf){};
   bool has_code = doc->has_code_block;
   mmdoc_buf_init(out_html, doc->src_len * 2 + 256);
@@ -2451,6 +2796,7 @@ static int render_doc_to_buf_impl(const MdDoc *doc, const char *file_path,
       .dual_mode = 0,
       .print_warnings_stderr = 1,
       .balance_raw_html = balance_raw_html,
+      .toc_mode = toc_mode,
   };
   html_render_blocks(&hw, 1, 0);
   html_writer_free_scratch(&hw);
@@ -2465,13 +2811,14 @@ static int render_doc_to_buf_impl(const MdDoc *doc, const char *file_path,
 static int render_to_buf_impl(const char *file_path, render_type type,
                               AnchorLocationArray anchor_locations,
                               const char *multipage_url, MmdocBuf *out_html,
-                              int balance_raw_html) {
+                              int balance_raw_html, int toc_mode) {
   *out_html = (MmdocBuf){};
   MdDoc doc;
   if (md_parse_file(&doc, file_path, false) != 0)
     return -1;
   int rc = render_doc_to_buf_impl(&doc, file_path, type, anchor_locations,
-                                  multipage_url, out_html, balance_raw_html);
+                                  multipage_url, out_html, balance_raw_html,
+                                  toc_mode);
   md_doc_free(&doc);
   return rc;
 }
@@ -2480,7 +2827,7 @@ int mmdoc_render_to_buf(const char *file_path, render_type type,
                         AnchorLocationArray anchor_locations,
                         const char *multipage_url, MmdocBuf *out_html) {
   return render_to_buf_impl(file_path, type, anchor_locations, multipage_url,
-                            out_html, 0);
+                            out_html, 0, 0);
 }
 
 int mmdoc_render_part(const char *file_path, FILE *output_file,
@@ -2503,7 +2850,7 @@ int mmdoc_render_toc_single_from_doc(const MdDoc *doc, const char *file_path,
                                      AnchorLocationArray anchor_locations) {
   MmdocBuf html;
   int has_code = render_doc_to_buf_impl(doc, file_path, RENDER_TYPE_SINGLE,
-                                        anchor_locations, "", &html, 1);
+                                        anchor_locations, "", &html, 1, 1);
   if (has_code < 0)
     return -1;
   bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
@@ -2517,7 +2864,7 @@ int mmdoc_render_toc_single(const char *file_path, FILE *output_file,
                             AnchorLocationArray anchor_locations) {
   MmdocBuf html;
   int has_code = render_to_buf_impl(file_path, RENDER_TYPE_SINGLE,
-                                    anchor_locations, "", &html, 1);
+                                    anchor_locations, "", &html, 1, 1);
   if (has_code < 0)
     return -1;
   bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,

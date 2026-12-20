@@ -5,9 +5,12 @@ function syncVisualViewport() {
     return
 
   const root = document.documentElement.style
-  if (vv.scale > 1.01) {
-    root.removeProperty('--viewport-height')
-    root.removeProperty('--viewport-top')
+  if (vv.scale > 1.01 ||
+      (Math.abs(vv.height - window.innerHeight) <= 1 && vv.offsetTop <= 0)) {
+    if (root.getPropertyValue('--viewport-height'))
+      root.removeProperty('--viewport-height')
+    if (root.getPropertyValue('--viewport-top'))
+      root.removeProperty('--viewport-top')
     return
   }
 
@@ -38,19 +41,28 @@ function isSidebarVisible() {
 
 function updateSidebarToggle(visible) {
   const label = visible ? 'Hide table of contents' : 'Show table of contents'
+  const expanded = String(visible)
   document.querySelectorAll('.sidebar-toggle').forEach(button => {
-    button.setAttribute('aria-expanded', String(visible))
-    button.setAttribute('aria-label', label)
-    button.setAttribute('title', label)
+    if (button.getAttribute('aria-expanded') !== expanded)
+      button.setAttribute('aria-expanded', expanded)
+    if (button.getAttribute('aria-label') !== label) {
+      button.setAttribute('aria-label', label)
+      button.setAttribute('title', label)
+    }
   })
   const mainSection = document.getElementById('main')
-  if (mainSection !== null)
-    mainSection.inert = sidebarMedia.matches && visible
+  if (mainSection !== null) {
+    const nextInert = sidebarMedia.matches && visible
+    if (mainSection.inert !== nextInert)
+      mainSection.inert = nextInert
+  }
 }
 
 function setSidebarVisible(visible) {
-  document.getElementById('sidebar-checkbox').checked =
-    sidebarMedia.matches ? visible : !visible
+  const cb = document.getElementById('sidebar-checkbox')
+  const nextChecked = sidebarMedia.matches ? visible : !visible
+  if (cb.checked !== nextChecked)
+    cb.checked = nextChecked
   updateSidebarToggle(visible)
 }
 
@@ -73,9 +85,13 @@ function setupSidebar() {
   document.querySelectorAll('.sidebar-toggle').forEach(button => {
     button.addEventListener('click', toggleSidebar)
   })
-  Array.from(document.querySelectorAll('nav.sidebar a[href]')).forEach(link => {
-    link.addEventListener('click', closeSidebarOnMobileNavigation)
-  })
+  const sidebar = document.querySelector('nav.sidebar')
+  if (sidebar !== null) {
+    sidebar.addEventListener('click', event => {
+      if (event.target.closest('a[href]') !== null)
+        closeSidebarOnMobileNavigation()
+    })
+  }
   sidebarMedia.addEventListener('change', event => {
     setSidebarVisible(event.matches ? false : !getSidebarClosed())
   })
@@ -99,6 +115,8 @@ function normalizedPagePath(pathname) {
 }
 
 function scrollSidebarToLink(sidebar, link) {
+  if (!isSidebarVisible())
+    return
   window.requestAnimationFrame(() => {
     const sidebarRect = sidebar.getBoundingClientRect()
     if (sidebarRect.height === 0)
@@ -117,27 +135,35 @@ function showCurrentPageInSidebar() {
   if (sidebar === null)
     return
 
+  const currentOrigin = window.location.origin
   const currentPath = normalizedPagePath(window.location.pathname)
-  const samePageLinks = Array.from(sidebar.querySelectorAll('a[href]')).filter(
-    link => {
-      const url = new URL(link.href, window.location.href)
-      return url.origin === window.location.origin &&
-        normalizedPagePath(url.pathname) === currentPath
-    })
+  const currentHash = window.location.hash
+  let firstMatch = null
+  let hashMatch = null
+  const links = sidebar.getElementsByTagName('a')
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i]
+    if (!link.hasAttribute('href') || link.origin !== currentOrigin)
+      continue
+    if (normalizedPagePath(link.pathname) !== currentPath)
+      continue
+    if (firstMatch === null)
+      firstMatch = link
+    if (currentHash !== '' && link.hash === currentHash) {
+      hashMatch = link
+      break
+    }
+  }
 
-  if (samePageLinks.length === 0)
+  const currentPageLink = hashMatch ?? firstMatch
+  if (currentPageLink === null)
     return
 
-  const matchingHashLink = samePageLinks.find(link => {
-    const url = new URL(link.href, window.location.href)
-    return url.hash !== '' && url.hash === window.location.hash
-  })
-  const currentPageLink = matchingHashLink ?? samePageLinks[0]
-
-  sidebar.querySelectorAll('a[aria-current="page"]').forEach(link => {
-    link.removeAttribute('aria-current')
-  })
-  currentPageLink.setAttribute('aria-current', 'page')
+  const prevCurrent = sidebar.querySelector('a[aria-current="page"]')
+  if (prevCurrent !== null && prevCurrent !== currentPageLink)
+    prevCurrent.removeAttribute('aria-current')
+  if (prevCurrent !== currentPageLink)
+    currentPageLink.setAttribute('aria-current', 'page')
   scrollSidebarToLink(sidebar, currentPageLink)
 }
 
@@ -146,15 +172,10 @@ window.addEventListener('hashchange', showCurrentPageInSidebar)
 
 //// Theme
 
-// Returns 'light' or 'dark'
 function getDefaultTheme() {
-  if (window.matchMedia('(prefers-color-scheme: dark)').matches)
-    return 'dark'
-  else
-    return 'light'
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-// Returns 'light' or 'dark'
 function getSelectedTheme() {
   let theme = null
   try { theme = localStorage.getItem('theme') } catch (error) {}
@@ -165,86 +186,122 @@ function saveSelectedTheme(theme) {
   try { localStorage.setItem('theme', theme) } catch (error) {}
 }
 
-function toggleTheme() {
-  const theme = getSelectedTheme()
-
-  if (theme === 'dark') {
-    saveSelectedTheme('light')
-    setLightTheme()
-  } else if (theme === 'light') {
-    saveSelectedTheme('dark')
-    setDarkTheme()
-  }
-}
-
-function setDarkTheme() {
-  document.querySelector('html').classList.remove("light-theme")
-  document.querySelector('html').classList.add("dark-theme")
-  updateThemeToggle('dark')
-}
-
-function setLightTheme() {
-  document.querySelector('html').classList.remove("dark-theme")
-  document.querySelector('html').classList.add("light-theme")
-  updateThemeToggle('light')
-}
-
 function updateThemeToggle(theme) {
   const dark = theme === 'dark'
+  const pressed = String(dark)
   const label = dark ? 'Switch to light theme' : 'Switch to dark theme'
   document.querySelectorAll('.theme-toggle').forEach(button => {
-    button.setAttribute('aria-pressed', String(dark))
-    button.setAttribute('aria-label', label)
-    button.setAttribute('title', label)
+    if (button.getAttribute('aria-pressed') !== pressed)
+      button.setAttribute('aria-pressed', pressed)
+    if (button.getAttribute('aria-label') !== label) {
+      button.setAttribute('aria-label', label)
+      button.setAttribute('title', label)
+    }
   })
 }
 
-function setupToggleTheme() {
-  Array.from(document.querySelectorAll('.theme-toggle')).forEach(el => {
-    el.addEventListener('click', toggleTheme)
-  })
+function applyTheme(theme) {
+  const root = document.documentElement
+  const addClass = theme === 'dark' ? 'dark-theme' : 'light-theme'
+  const removeClass = theme === 'dark' ? 'light-theme' : 'dark-theme'
+  if (root.classList.contains(removeClass))
+    root.classList.remove(removeClass)
+  if (!root.classList.contains(addClass))
+    root.classList.add(addClass)
+  updateThemeToggle(theme)
 }
 
-setupToggleTheme()
+function toggleTheme() {
+  const next = getSelectedTheme() === 'dark' ? 'light' : 'dark'
+  saveSelectedTheme(next)
+  applyTheme(next)
+}
 
-if (getSelectedTheme() === 'dark')
-  setDarkTheme();
-else
-  setLightTheme();
+document.querySelectorAll('.theme-toggle').forEach(el => {
+  el.addEventListener('click', toggleTheme)
+})
+applyTheme(getSelectedTheme())
 
-//// Keyboard-scrollable regions
-function updateScrollableRegions() {
-  document.querySelectorAll('main pre code, main table').forEach(el => {
-    const scrollable = el.scrollWidth > el.clientWidth + 1
-    if (scrollable) {
-      el.setAttribute('tabindex', '0')
-      el.setAttribute('role', 'region')
-      el.setAttribute(
-        'aria-label',
-        el.tagName === 'TABLE' ? 'Scrollable table' : 'Scrollable code block')
+//// Keyboard-scrollable regions (zero initial TBT: check only visible elements
+//// on first paint, and observe the rest lazily on first scroll or Tab key)
+function updateScrollableBatch(elems) {
+  if (elems.length === 0)
+    return
+  const states = elems.map(el => el.scrollWidth > el.clientWidth + 1)
+  for (let i = 0; i < elems.length; i++) {
+    const el = elems[i]
+    if (states[i]) {
+      if (el.getAttribute('role') !== 'region') {
+        el.setAttribute('tabindex', '0')
+        el.setAttribute('role', 'region')
+        el.setAttribute(
+          'aria-label',
+          el.tagName === 'TABLE' ? 'Scrollable table' : 'Scrollable code block')
+      }
     } else if (el.getAttribute('role') === 'region') {
       el.removeAttribute('tabindex')
       el.removeAttribute('role')
       el.removeAttribute('aria-label')
     }
+  }
+}
+
+let scrollableObserverStarted = false
+
+function startScrollableObserver() {
+  if (scrollableObserverStarted || typeof IntersectionObserver !== 'function')
+    return
+  scrollableObserverStarted = true
+  const visible = new Set()
+  const observer = new IntersectionObserver(entries => {
+    const toCheck = []
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]
+      if (entry.isIntersecting) {
+        visible.add(entry.target)
+        toCheck.push(entry.target)
+      } else {
+        visible.delete(entry.target)
+      }
+    }
+    updateScrollableBatch(toCheck)
+  }, { rootMargin: '200px 0px' })
+
+  const elems = Array.from(document.querySelectorAll('main pre code, main table'))
+  let idx = 0
+  function observeChunk() {
+    const end = Math.min(idx + 50, elems.length)
+    for (; idx < end; idx++)
+      observer.observe(elems[idx])
+    if (idx < elems.length)
+      setTimeout(observeChunk, 0)
+  }
+  observeChunk()
+
+  let resizeTimer = null
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      updateScrollableBatch(Array.from(visible))
+    }, 150)
   })
 }
 
-window.addEventListener('load', updateScrollableRegions)
-window.addEventListener('resize', updateScrollableRegions)
-
-// Highlight
 window.addEventListener('load', () => {
-  let codeElems =
-      Array.from(document.querySelectorAll('code')).filter(
-        function (elem) {
-          return !elem.parentElement || !elem.parentElement.classList.contains('header')
-        })
-  codeElems.forEach(e => e.classList.add('hljs'))
+  const initial = []
+  const elems = document.querySelectorAll('main pre code, main table')
+  const limit = Math.min(elems.length, 6)
+  for (let i = 0; i < limit; i++)
+    initial.push(elems[i])
+  updateScrollableBatch(initial)
+  const scroller = document.querySelector('.main-scroll')
+  if (scroller !== null)
+    scroller.addEventListener('scroll', startScrollableObserver, { once: true, passive: true })
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Tab')
+      startScrollableObserver()
+  }, { once: true })
 })
-
-if (typeof hljs !== 'undefined')
-  hljs.highlightAll()
 
 function isInteractiveTarget(target) {
   return target.closest(

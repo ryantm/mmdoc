@@ -52,7 +52,7 @@ nix shell nixpkgs#cbmc nixpkgs#bitwuzla -c bash -euo pipefail -c '
   echo "  -> Opt-M1 patch-streaming writers (HTML & MD equivalence)"
   for fn in proof_html_patches proof_md_patches; do
     echo "     * $fn"
-    cbmc verify/cbmc/harness_patch_stream.c --function "$fn" $CFLAGS \
+    cbmc verify/cbmc/harness_patch_stream.c src/highlight.c --function "$fn" $CFLAGS \
       -DMMDOC_PATCH_STAGE_BYTES=4 \
       --bitwuzla --bounds-check --pointer-check --signed-overflow-check \
       --unwind 12 --unwinding-assertions | tail -n 3

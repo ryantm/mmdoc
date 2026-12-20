@@ -55,15 +55,15 @@ static int write_page_head_and_nav(FILE *page_file, Inputs inputs,
             page_file) == EOF ||
       html_theme_init(page_file) != 0 ||
       fputs("    <meta name='description' content='", page_file) == EOF ||
-      html_write_escaped(page_file, anchor_location->title) != 0 ||
+      html_write_escaped(page_file, anchor_location->title[0] != '\0'
+                                        ? anchor_location->title
+                                        : inputs.project_name) != 0 ||
+      (anchor_location->title[0] == '\0' &&
+       fputs(" documentation", page_file) == EOF) ||
       fputs("'>\n"
             "    <link rel='icon' href='favicon.svg'>\n"
             "    <link rel='stylesheet' href='",
             page_file) == EOF ||
-      fputs(asset_file_name(ASSET_A11Y_DARK_CSS), page_file) == EOF ||
-      fputs("'>\n    <link rel='stylesheet' href='", page_file) == EOF ||
-      fputs(asset_file_name(ASSET_A11Y_LIGHT_CSS), page_file) == EOF ||
-      fputs("'>\n    <link rel='stylesheet' href='", page_file) == EOF ||
       fputs(asset_file_name(ASSET_MMDOC_CSS), page_file) == EOF ||
       fputs("'>\n    <title>", page_file) == EOF ||
       html_write_escaped(page_file, anchor_location->title) != 0 ||
@@ -215,12 +215,7 @@ write_page_footer_with_placeholder(FILE *page_file, bool has_code_block,
             page_file) == EOF)
     return -1;
 
-  if (has_code_block) {
-    if (fputs("<script defer src='", page_file) == EOF ||
-        fputs(asset_file_name(ASSET_HIGHLIGHT_PACK_JS), page_file) == EOF ||
-        fputs("'></script>\n", page_file) == EOF)
-      return -1;
-  }
+  (void)has_code_block;
   if (fputs("<script defer src='", page_file) == EOF ||
       fputs(asset_file_name(ASSET_MMDOC_JS), page_file) == EOF ||
       fputs("'></script>\n<script defer src='", page_file) == EOF ||
@@ -292,17 +287,18 @@ static int write_markdown_index_entry(FILE *index,
 }
 
 static int write_static_assets(const char *out, bool any_code_blocks) {
+  (void)any_code_blocks;
   static constexpr AssetId always_assets[] = {
-      ASSET_FUSE_BASIC_MIN_JS, ASSET_A11Y_DARK_CSS, ASSET_A11Y_LIGHT_CSS,
-      ASSET_MMDOC_CSS,         ASSET_MMDOC_JS,      ASSET_MMDOC_SEARCH_JS,
+      ASSET_FUSE_BASIC_MIN_JS,
+      ASSET_MMDOC_CSS,
+      ASSET_MMDOC_JS,
+      ASSET_MMDOC_SEARCH_JS,
   };
   for (size_t i = 0; i < sizeof(always_assets) / sizeof(always_assets[0]);
        i++) {
     if (asset_write_to_dir(out, always_assets[i]) != 0)
       return -1;
   }
-  if (any_code_blocks && asset_write_to_dir(out, ASSET_HIGHLIGHT_PACK_JS) != 0)
-    return -1;
   return 0;
 }
 

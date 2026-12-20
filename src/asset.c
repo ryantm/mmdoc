@@ -10,17 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const unsigned char asset_highlight_pack_js[] = {
-#embed "asset/highlight.pack.js"
-};
 static const unsigned char asset_fuse_basic_min_js[] = {
 #embed "asset/fuse.basic.min.js"
-};
-static const unsigned char asset_a11y_light_css[] = {
-#embed "asset/a11y-light.css"
-};
-static const unsigned char asset_a11y_dark_css[] = {
-#embed "asset/a11y-dark.css"
 };
 static const unsigned char asset_mmdoc_css[] = {
 #embed "asset/mmdoc.css"
@@ -43,13 +34,6 @@ static const AssetDesc asset_table[ASSET_COUNT] = {
     [ASSET_FUSE_BASIC_MIN_JS] = {"fuse.basic.min", "js",
                                  asset_fuse_basic_min_js,
                                  sizeof(asset_fuse_basic_min_js)},
-    [ASSET_HIGHLIGHT_PACK_JS] = {"highlight.pack", "js",
-                                 asset_highlight_pack_js,
-                                 sizeof(asset_highlight_pack_js)},
-    [ASSET_A11Y_DARK_CSS] = {"a11y-dark", "css", asset_a11y_dark_css,
-                             sizeof(asset_a11y_dark_css)},
-    [ASSET_A11Y_LIGHT_CSS] = {"a11y-light", "css", asset_a11y_light_css,
-                              sizeof(asset_a11y_light_css)},
     [ASSET_MMDOC_CSS] = {"mmdoc", "css", asset_mmdoc_css,
                          sizeof(asset_mmdoc_css)},
     [ASSET_MMDOC_JS] = {"mmdoc", "js", asset_mmdoc_js, sizeof(asset_mmdoc_js)},

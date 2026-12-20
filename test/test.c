@@ -608,29 +608,24 @@ int test_multipage_shared_assets_and_accessible_controls() {
   }
 
   int names_are_hashed =
-      asset_name_has_hash(asset_file_name(ASSET_A11Y_DARK_CSS), "a11y-dark",
-                          "css") &&
-      asset_name_has_hash(asset_file_name(ASSET_A11Y_LIGHT_CSS), "a11y-light",
-                          "css") &&
       asset_name_has_hash(asset_file_name(ASSET_MMDOC_CSS), "mmdoc", "css") &&
       asset_name_has_hash(asset_file_name(ASSET_MMDOC_JS), "mmdoc", "js") &&
       asset_name_has_hash(asset_file_name(ASSET_MMDOC_SEARCH_JS),
                           "mmdoc_search", "js") &&
       asset_name_has_hash(asset_file_name(ASSET_FUSE_BASIC_MIN_JS),
                           "fuse.basic.min", "js") &&
-      asset_name_has_hash(asset_file_name(ASSET_HIGHLIGHT_PACK_JS),
-                          "highlight.pack", "js") &&
       asset_name_has_hash(search_index_name, "search_index", "js");
   int page_is_external =
       file_contains(index1, asset_file_name(ASSET_MMDOC_CSS)) &&
       file_contains(index1, asset_file_name(ASSET_MMDOC_JS)) &&
       file_contains(index1, asset_file_name(ASSET_MMDOC_SEARCH_JS)) &&
-      file_contains(index1, asset_file_name(ASSET_HIGHLIGHT_PACK_JS)) &&
       file_contains(index1, search_index_name) &&
       file_contains(index1, asset_file_name(ASSET_FUSE_BASIC_MIN_JS)) &&
+      file_contains(index1, "<span class=\"hljs-keyword\">int</span>") &&
       !file_contains(index1, "href='mmdoc.css'") &&
       !file_contains(index1, "src='mmdoc.js'") &&
       !file_contains(index1, "<style>") &&
+      !file_contains(index1, "highlight.pack") &&
       !file_contains(index1, "Highlight.js 10.7.1");
   char search_script_path[PATH_MAX];
   snprintf(search_script_path, sizeof(search_script_path), "%s/%s", multi1,
@@ -665,16 +660,12 @@ int test_multipage_shared_assets_and_accessible_controls() {
       !file_contains(css_path, "scroll-behavior: smooth;");
 
   int no_code_render_result = 1;
-  int highlighter_is_conditional = 0;
+  int highlighter_is_zero_js = 0;
   int corpus_hash_changed = 0;
   if (write_text_file(page_path, "# Page {#page}\n") == 0) {
     no_code_render_result = run_mmdoc_build("Project", src_dir, out2_dir);
-    char highlighter_path[PATH_MAX];
-    snprintf(highlighter_path, sizeof(highlighter_path), "%s/%s", multi2,
-             asset_file_name(ASSET_HIGHLIGHT_PACK_JS));
-    highlighter_is_conditional =
-        !file_exists_and_is_not_empty(highlighter_path) &&
-        !file_contains(index2, asset_file_name(ASSET_HIGHLIGHT_PACK_JS));
+    highlighter_is_zero_js = !file_contains(index2, "highlight.pack") &&
+                             !file_contains(index2, "hljs-keyword");
     if (find_asset_name(multi2, "search_index.", ".js", search_index_name,
                         sizeof(search_index_name))) {
       corpus_hash_changed =
@@ -687,8 +678,7 @@ int test_multipage_shared_assets_and_accessible_controls() {
   if (render_result != 0 || no_code_render_result != 0 || !assets_found ||
       !names_are_hashed || !page_is_external || !page_is_accessible ||
       !theme_is_initialized_before_css || !search_is_lazy ||
-      !top_anchor_no_jump || !corpus_hash_changed ||
-      !highlighter_is_conditional) {
+      !top_anchor_no_jump || !corpus_hash_changed || !highlighter_is_zero_js) {
     printf("multipage shared asset and accessibility test failed\n");
     return 1;
   }
@@ -814,9 +804,10 @@ int test_multipage_cached_toc_current_page_links() {
   int render_result = run_mmdoc_build("Project", src_dir, out_dir);
 
   int links_are_page_specific =
-      file_contains(first_out, "<h1 id='contents'><a href='./#contents'>") &&
-      file_contains(second_out,
-                    "<h1 id='contents'><a href='second/#contents'>");
+      file_contains(first_out, "<p class='sidebar-heading sidebar-h1' "
+                               "id='contents'><a href='./#contents'>") &&
+      file_contains(second_out, "<p class='sidebar-heading sidebar-h1' "
+                                "id='contents'><a href='second/#contents'>");
   int toc_links_are_resolved =
       file_contains(first_out, "href='./#first'") &&
       file_contains(first_out, "href='second/#second'") &&
@@ -1253,7 +1244,7 @@ static int test_definition_list_continuations(void) {
       file_contains_before(out_path, "<p>Outer def.</p>\n<dl>",
                            "<p>InnerTerm</p>") &&
       file_contains(out_path, "<div class='admonition note'>"
-                              "<h3 id='dd-note' class='title'>") &&
+                              "<p id='dd-note' class='title'>") &&
       file_contains(out_path, "<li>item one</li>") &&
       file_contains_before(out_path, "</dd>\n</dl>\n<p>Outside paragraph.</p>",
                            "<pre><code>foldl :: a -&gt; b") &&
@@ -1370,9 +1361,9 @@ static int test_markdown_engine_commonmark_and_gfm(void) {
                            "<td align=\"left\"><code>a|b</code></td>") &&
       file_contains(out_path, "<td align=\"center\">x|y</td>") &&
       file_contains(out_path, "<div class='admonition example'>"
-                              "<h3 id='ex-four' class='title'>") &&
+                              "<p id='ex-four' class='title'>") &&
       file_contains(out_path, "<div class='admonition note'>"
-                              "<h3 class='title'>Note</h3>") &&
+                              "<p class='title'>Note</p>") &&
       file_contains_before(out_path,
                            "<blockquote>\n<p>Lazy quote line 1\n"
                            "lazy line 2.</p>\n</blockquote>",
@@ -2014,8 +2005,10 @@ static int test_site_toc_sentinel_and_dotted_paths(void) {
     int rc = run_mmdoc_build("Sentinel", src_dir, out_dir);
     int ok =
         rc == 0 &&
-        file_contains(out1, "<h1 id='contents'><a href='./#contents'>") &&
-        file_contains(out2, "<h1 id='contents'><a href='second/#contents'>") &&
+        file_contains(out1, "<p class='sidebar-heading sidebar-h1' "
+                            "id='contents'><a href='./#contents'>") &&
+        file_contains(out2, "<p class='sidebar-heading sidebar-h1' "
+                            "id='contents'><a href='second/#contents'>") &&
         file_contains(out1, "<code>__MMDOC_CURRENT_PAGE_URL__</code>") &&
         file_contains(out2, "<code>__MMDOC_CURRENT_PAGE_URL__</code>") &&
         file_contains(
@@ -2127,10 +2120,10 @@ static int test_site_heading_anchor_no_nested_links(void) {
                     "<a class='heading-anchor' href='./#sec-link'") &&
       file_contains(single_out, "<h2 id='sec-auto'>") &&
       !file_contains(single_out, "<h2 id='sec-auto'><a ") &&
-      file_contains(
-          single_out,
-          "Visit <a href=\"https://example.org\">https://example.org</a> "
-          "<a class='heading-anchor' href='#sec-auto'") &&
+      file_contains(single_out,
+                    "Visit <a href=\"https://example.org\">https://example.org"
+                    "<span class='visually-hidden'> (external link)</span></a> "
+                    "<a class='heading-anchor' href='#sec-auto'") &&
       /* Plain anchored heading still wraps text directly in <a> */
       file_contains(single_out, "<h2 id='sec-plain'><a href='#sec-plain'>");
   rm_rf(root);
@@ -2239,6 +2232,113 @@ static int test_verification_regressions(void) {
   return f ? 1 : 0;
 }
 
+static int test_lighthouse_semantics_and_highlighting(void) {
+  int f = 0;
+  char root[] = "/tmp/mmdoc-lighthouse-reg-XXXXXX";
+  if (mkdtemp(root) == nullptr)
+    return 1;
+  char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX];
+  char page_path[PATH_MAX], go_path[PATH_MAX];
+  char single_out[PATH_MAX], multi_out[PATH_MAX];
+  snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+  snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+  snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+  snprintf(page_path, sizeof(page_path), "%s/page.md", src_dir);
+  snprintf(go_path, sizeof(go_path), "%s/go.md", src_dir);
+  snprintf(single_out, sizeof(single_out), "%s/single/index.html", out_dir);
+  snprintf(multi_out, sizeof(multi_out), "%s/multi/index.html", out_dir);
+
+  const char *toc_md = "# Manual\n\n* [](#top)\n* [](#sec-go)\n";
+  const char *page_md =
+      "# Top {#top}\n\n"
+      "::: {.note}\nNote directly under h1.\n:::\n\n"
+      "#### Skipped Level {#deep}\n\n"
+      "See [here](https://example.org/docs) and <https://example.com/a> "
+      "and [](https://example.net/#frag) and [](#missing-ref).\n\n"
+      "```nix\n"
+      "# comment\n"
+      "let x = \"<script>alert(1)</script>\"; in true\n"
+      "```\n\n"
+      "```console\n"
+      "$ echo \"hi\"\n"
+      "```\n";
+  const char *go_md = "### Go {#sec-go}\n\nGo language docs.\n";
+
+  if (mkdir_p(src_dir) != 0 || write_text_file(toc_path, toc_md) != 0 ||
+      write_text_file(page_path, page_md) != 0 ||
+      write_text_file(go_path, go_md) != 0) {
+    rm_rf(root);
+    return 1;
+  }
+
+  if (run_mmdoc_build("LighthouseTest", src_dir, out_dir) != 0) {
+    printf("FAIL: build failed in lighthouse regression test\n");
+    rm_rf(root);
+    return 1;
+  }
+
+  /* 1. Meta description in single and multi */
+  if (!file_contains(single_out, "<meta name='description' "
+                                 "content='LighthouseTest documentation'>") ||
+      !file_contains(multi_out, "<meta name='description' content='Top'>")) {
+    printf("FAIL: meta description missing\n");
+    f++;
+  }
+  /* 2. Build-time syntax highlighting + XSS escaping + zero highlight.pack.js
+   */
+  if (!file_contains(multi_out, "<code class=\"language-nix hljs\">") ||
+      !file_contains(multi_out, "<span class=\"hljs-keyword\">let</span>") ||
+      !file_contains(multi_out,
+                     "<span class=\"hljs-comment\"># comment</span>") ||
+      !file_contains(multi_out, "<span class=\"hljs-literal\">true</span>") ||
+      !file_contains(multi_out, "<span class=\"hljs-meta\">$ </span>") ||
+      file_contains(multi_out, "<script>alert(1)</script>") ||
+      !file_contains(multi_out, "&lt;script&gt;alert(1)&lt;/script&gt;") ||
+      file_contains(multi_out, "highlight.pack") ||
+      file_contains(single_out, "highlight.pack")) {
+    printf("FAIL: build-time syntax highlighting check failed\n");
+    f++;
+  }
+  /* 3. Heading order clamping + admonition <p class='title'> + sidebar <p> */
+  if (!file_contains(multi_out,
+                     "<p class='sidebar-heading sidebar-h1'>Manual</p>") ||
+      !file_contains(multi_out, "<p class='title'>Note</p>") ||
+      file_contains(multi_out, "<h3 class='title'>") ||
+      !file_contains(multi_out, "<h2 id='deep' class='md-h4'>") ||
+      file_contains(multi_out, "<h4 id='deep'")) {
+    printf("FAIL: heading order / admonition / sidebar semantics failed\n");
+    f++;
+  }
+  /* 4. Descriptive link text & empty link accessible names */
+  if (!file_contains(
+          multi_out,
+          ">Go<span class='visually-hidden'> documentation</span></a>") ||
+      !file_contains(
+          multi_out,
+          ">here<span class='visually-hidden'> (example.org)</span></a>") ||
+      !file_contains(multi_out,
+                     ">https://example.com/a<span class='visually-hidden'> "
+                     "(external link)</span></a>") ||
+      !file_contains(multi_out,
+                     "href=\"https://example.net/#frag\">"
+                     "<span class='visually-hidden'>frag</span></a>") ||
+      !file_contains(multi_out, "#missing-ref\"><span class='visually-hidden'>"
+                                "missing-ref</span></a>")) {
+    printf("FAIL: descriptive / accessible link text check failed\n");
+    f++;
+  }
+  /* 5. Single-page chapter wrapper for content-visibility */
+  if (!file_contains(single_out, "<div class='mmdoc-chapter'>")) {
+    printf("FAIL: single-page chapter wrapper missing\n");
+    f++;
+  }
+
+  rm_rf(root);
+  if (f == 0)
+    printf("lighthouse semantics and highlighting test passed\n");
+  return f ? 1 : 0;
+}
+
 int main(void) {
   int num_failed = 0;
   int num_tests = 0;
@@ -2335,6 +2435,8 @@ int main(void) {
   num_failed += test_site_heading_anchor_no_nested_links();
   num_tests++;
   num_failed += test_verification_regressions();
+  num_tests++;
+  num_failed += test_lighthouse_semantics_and_highlighting();
   num_tests++;
 
   printf("%d of %d tests passed.", num_tests - num_failed, num_tests);

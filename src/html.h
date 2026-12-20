@@ -4,7 +4,6 @@
 #include <stdio.h>
 
 [[nodiscard]] int html_css(FILE *file);
-[[nodiscard]] int html_highlight_js(FILE *file);
 [[nodiscard]] int html_js(FILE *file);
 [[nodiscard]] int html_theme_init(FILE *file);
 [[nodiscard]] int html_write_escaped(FILE *file, const char *text);
