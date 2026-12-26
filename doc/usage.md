@@ -70,6 +70,35 @@ In order to be useful for Documentation, it uses several CommonMark extensions a
 
   : definition 2
   ```
+* Math (TeX / MathJax), pre-rendered to native HTML5 MathML at build time with zero browser math JavaScript:
+
+  ````text
+  Inline math like $e^{i\pi} + 1 = 0$ (or $`a_1 + b_2`$, or \\(\alpha + \beta\\)) stays inline, while currency like $5 and $10 stays plain text.
+
+  $$
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+  $$
+
+  ```math
+  |x| = \begin{cases}
+    x  & \text{if } x \ge 0 \\
+    -x & \text{if } x < 0
+  \end{cases}
+  ```
+  ````
+
+  Inline math like $e^{i\pi} + 1 = 0$ stays inline, while currency like $5 and $10 stays plain text.
+
+  $$
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+  $$
+
+  ```math
+  |x| = \begin{cases}
+    x  & \text{if } x \ge 0 \\
+    -x & \text{if } x < 0
+  \end{cases}
+  ```
 
 ## Output & CLI contract
 
@@ -86,4 +115,6 @@ available from the top navigation bar. Press `/` or
 the up and down arrow keys to cycle through results. Outside interactive
 controls, the left and right arrow keys (`ArrowLeft` / `ArrowRight`) move
 between chapters. A skip link appears when focused so keyboard users can move
-directly to the main content.
+directly to the main content. Long nested lists in the sidebar table of
+contents auto-collapse and remember each entry's collapsed state in
+`localStorage` across refreshes and chapter navigation.
