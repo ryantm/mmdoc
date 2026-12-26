@@ -1,0 +1,2341 @@
+<!doctype html>
+<html lang='en'>
+  <head>
+    <meta charset='utf-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1.0, viewport-fit=cover'>
+    <script>
+      (() => {
+        let theme = null
+        try { theme = localStorage.getItem('theme') } catch (error) {}
+        if (theme !== 'light' && theme !== 'dark')
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.classList.add(theme + '-theme')
+        const ua = navigator.userAgent || ''
+        const isWebView = /;\s*wv\)|Twitter|FBAN|FBAV|Instagram|LinkedInApp|BytedanceWebview|musical_ly|Line\/|MicroMessenger/i.test(ua) || (/(iPhone|iPad|iPod)/i.test(ua) && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua))
+        const fromX = /^https?:\/\/([a-z0-9-]+\.)?(t\.co|x\.com|twitter\.com)(\/|$)/i.test(document.referrer || '')
+        let topNav = isWebView || fromX
+        try {
+          if (topNav) sessionStorage.setItem('mmdoc-top-nav', '1')
+          else if (sessionStorage.getItem('mmdoc-top-nav') === '1') topNav = true
+        } catch (error) {}
+        if (topNav) document.documentElement.classList.add('mobile-top-nav')
+      })()
+    </script>
+    <meta name='description' content='mmdoc documentation'>
+    <link rel='icon' href='favicon.svg'>
+<style>
+:root {
+  --light_background: #fcfcfd;
+  --light_foreground: #182230;
+  --light_surface: #ffffff;
+  --light_surface-muted: #f4f6f9;
+  --light_border: #d8e0ea;
+  --light_border-strong: #8292a7;
+  --light_muted: #475569;
+  --light_accent: #1d4ed8;
+  --light_accent-soft: #e8f0fe;
+  --light_code: #f6f8fb;
+  --light_green: #eef8f2;
+  --light_green-accent: #157347;
+  --light_green-title: #115c39;
+  --light_blue: #eef4ff;
+  --light_blue-accent: #1d4ed8;
+  --light_blue-title: #1e3a8a;
+  --light_orange: #fff6e6;
+  --light_orange-accent: #b45309;
+  --light_orange-title: #854d0e;
+  --light_yellow: #fef9e7;
+  --light_yellow-accent: #a16207;
+  --light_yellow-title: #78350f;
+  --light_red: #fef0f0;
+  --light_red-accent: #c53030;
+  --light_red-title: #991b1b;
+
+  --dark_background: #0f151f;
+  --dark_foreground: #e6edf6;
+  --dark_surface: #151e2c;
+  --dark_surface-muted: #192434;
+  --dark_border: #2e3d52;
+  --dark_border-strong: #677992;
+  --dark_muted: #a3b3c7;
+  --dark_accent: #8ab8ff;
+  --dark_accent-soft: #1c3354;
+  --dark_code: #131c28;
+  --dark_green: #132c23;
+  --dark_green-accent: #34d399;
+  --dark_green-title: #7ee8be;
+  --dark_blue: #152642;
+  --dark_blue-accent: #60a5fa;
+  --dark_blue-title: #a8ceff;
+  --dark_orange: #362514;
+  --dark_orange-accent: #f59e0b;
+  --dark_orange-title: #fcd378;
+  --dark_yellow: #322a13;
+  --dark_yellow-accent: #eab308;
+  --dark_yellow-title: #fae078;
+  --dark_red: #391c1f;
+  --dark_red-accent: #f87171;
+  --dark_red-title: #fca5a5;
+
+  --background: var(--light_background);
+  --foreground: var(--light_foreground);
+  --surface: var(--light_surface);
+  --surface-muted: var(--light_surface-muted);
+  --border: var(--light_border);
+  --border-strong: var(--light_border-strong);
+  --muted: var(--light_muted);
+  --accent: var(--light_accent);
+  --accent-soft: var(--light_accent-soft);
+  --code-background: var(--light_code);
+  --green: var(--light_green);
+  --green-accent: var(--light_green-accent);
+  --green-title: var(--light_green-title);
+  --blue: var(--light_blue);
+  --blue-accent: var(--light_blue-accent);
+  --blue-title: var(--light_blue-title);
+  --orange: var(--light_orange);
+  --orange-accent: var(--light_orange-accent);
+  --orange-title: var(--light_orange-title);
+  --yellow: var(--light_yellow);
+  --yellow-accent: var(--light_yellow-accent);
+  --yellow-title: var(--light_yellow-title);
+  --red: var(--light_red);
+  --red-accent: var(--light_red-accent);
+  --red-title: var(--light_red-title);
+  --topbar-height: 60px;
+  --content-width: 72ch;
+  color: var(--foreground);
+  background: var(--background);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: var(--dark_background);
+    --foreground: var(--dark_foreground);
+    --surface: var(--dark_surface);
+    --surface-muted: var(--dark_surface-muted);
+    --border: var(--dark_border);
+    --border-strong: var(--dark_border-strong);
+    --muted: var(--dark_muted);
+    --accent: var(--dark_accent);
+    --accent-soft: var(--dark_accent-soft);
+    --code-background: var(--dark_code);
+    --green: var(--dark_green);
+    --green-accent: var(--dark_green-accent);
+    --green-title: var(--dark_green-title);
+    --blue: var(--dark_blue);
+    --blue-accent: var(--dark_blue-accent);
+    --blue-title: var(--dark_blue-title);
+    --orange: var(--dark_orange);
+    --orange-accent: var(--dark_orange-accent);
+    --orange-title: var(--dark_orange-title);
+    --yellow: var(--dark_yellow);
+    --yellow-accent: var(--dark_yellow-accent);
+    --yellow-title: var(--dark_yellow-title);
+    --red: var(--dark_red);
+    --red-accent: var(--dark_red-accent);
+    --red-title: var(--dark_red-title);
+    color-scheme: dark;
+  }
+}
+
+:root.dark-theme {
+  --background: var(--dark_background);
+  --foreground: var(--dark_foreground);
+  --surface: var(--dark_surface);
+  --surface-muted: var(--dark_surface-muted);
+  --border: var(--dark_border);
+  --border-strong: var(--dark_border-strong);
+  --muted: var(--dark_muted);
+  --accent: var(--dark_accent);
+  --accent-soft: var(--dark_accent-soft);
+  --code-background: var(--dark_code);
+  --green: var(--dark_green);
+  --green-accent: var(--dark_green-accent);
+  --green-title: var(--dark_green-title);
+  --blue: var(--dark_blue);
+  --blue-accent: var(--dark_blue-accent);
+  --blue-title: var(--dark_blue-title);
+  --orange: var(--dark_orange);
+  --orange-accent: var(--dark_orange-accent);
+  --orange-title: var(--dark_orange-title);
+  --yellow: var(--dark_yellow);
+  --yellow-accent: var(--dark_yellow-accent);
+  --yellow-title: var(--dark_yellow-title);
+  --red: var(--dark_red);
+  --red-accent: var(--dark_red-accent);
+  --red-title: var(--dark_red-title);
+  color-scheme: dark;
+}
+
+:root.light-theme {
+  --background: var(--light_background);
+  --foreground: var(--light_foreground);
+  --surface: var(--light_surface);
+  --surface-muted: var(--light_surface-muted);
+  --border: var(--light_border);
+  --border-strong: var(--light_border-strong);
+  --muted: var(--light_muted);
+  --accent: var(--light_accent);
+  --accent-soft: var(--light_accent-soft);
+  --code-background: var(--light_code);
+  --green: var(--light_green);
+  --green-accent: var(--light_green-accent);
+  --green-title: var(--light_green-title);
+  --blue: var(--light_blue);
+  --blue-accent: var(--light_blue-accent);
+  --blue-title: var(--light_blue-title);
+  --orange: var(--light_orange);
+  --orange-accent: var(--light_orange-accent);
+  --orange-title: var(--light_orange-title);
+  --yellow: var(--light_yellow);
+  --yellow-accent: var(--light_yellow-accent);
+  --yellow-title: var(--light_yellow-title);
+  --red: var(--light_red);
+  --red-accent: var(--light_red-accent);
+  --red-title: var(--light_red-title);
+  color-scheme: light;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  overflow: hidden;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  height: var(--viewport-height, 100dvh);
+  margin: 0;
+  padding: 0;
+  background: var(--background);
+}
+
+body {
+  color: var(--foreground);
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.68;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  color: var(--foreground);
+  background: var(--accent-soft);
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 0.09em;
+  text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+main:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 20;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.6rem 0.95rem;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(15 23 42 / 22%);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+button, input {
+  color: var(--foreground);
+  font: inherit;
+}
+
+.body {
+  position: fixed;
+  top: var(--viewport-top, 0px);
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  height: var(--viewport-height, 100dvh);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "navtop navtop"
+    "sidebar main";
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+input:checked + .body > nav.sidebar {
+  display: none;
+}
+
+.nav-top-container {
+  z-index: 3;
+  grid-area: navtop;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: saturate(140%) blur(8px);
+  box-shadow: 0 1px 6px rgb(15 23 42 / 5%);
+}
+
+.nav-top {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: var(--topbar-height);
+  padding: 8px 12px;
+  overflow: hidden;
+}
+
+.nav-top > :nth-child(4) {
+  margin-left: auto;
+}
+
+.nav-top > span {
+  width: 44px;
+  height: 44px;
+}
+
+.nav-top button, .nav-top a, .nav-top label {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  appearance: none;
+  color: var(--muted);
+  background: transparent;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 26px;
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.nav-top button:hover, .nav-top a:hover, .nav-top label:hover,
+.nav-top .search-toggle[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-toggle, .search-toggle, .theme-toggle,
+.chapter-previous, .chapter-next {
+  position: relative;
+  font-size: 0 !important;
+}
+
+.sidebar-toggle, button.search-toggle, button.theme-toggle {
+  cursor: pointer;
+}
+
+.sidebar-toggle::before, .search-toggle::before, .search-toggle::after,
+.theme-toggle::before, .chapter-previous::before, .chapter-next::before {
+  position: absolute;
+  content: "";
+}
+
+.sidebar-toggle::before {
+  top: 21px;
+  left: 13px;
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow: 0 -6px currentColor, 0 6px currentColor;
+}
+
+.search-toggle::before {
+  top: 14px;
+  left: 14px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.search-toggle::after {
+  top: 24px;
+  left: 25px;
+  width: 6.5px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+  transform-origin: left center;
+}
+
+.theme-toggle::before {
+  top: 14px;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+
+.chapter-previous::before, .chapter-next::before {
+  top: 50%;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 1px;
+}
+
+.chapter-previous::before {
+  transform: translate(calc(-50% + 3px), -50%) rotate(135deg);
+}
+
+.chapter-next::before {
+  transform: translate(calc(-50% - 3px), -50%) rotate(-45deg);
+}
+
+.nav-search {
+  z-index: 2;
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 14px max(2.25rem, calc((100% - var(--content-width)) / 2 + 2.25rem));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+}
+
+.search-visible nav.nav-search {
+  display: block !important;
+}
+
+#search {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  font-size: 1rem;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+#search::placeholder {
+  color: var(--muted);
+}
+
+#search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  outline: none;
+}
+
+#search-results {
+  max-height: calc(60vh - var(--topbar-height));
+  max-height: calc(60dvh - var(--topbar-height));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+#search-results h2 {
+  margin: 0.9rem 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#search-results ol {
+  margin: 0;
+  padding: 0 0 0.4rem;
+  list-style: none;
+}
+
+#search-results li + li {
+  margin-top: 0.15rem;
+}
+
+#search-results a {
+  display: block;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  color: var(--foreground);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-decoration: none;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+#search-results a:hover,
+#search-results a:focus-visible {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.search-empty {
+  margin: 0.5rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+nav.sidebar {
+  grid-area: sidebar;
+  width: clamp(15.5rem, 23vw, 19.5rem);
+  padding: 1.5rem 0.9rem 3rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--border);
+  background: var(--surface-muted);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+nav.sidebar > :first-child {
+  margin-top: 0;
+}
+
+nav.sidebar h1, nav.sidebar h2,
+nav.sidebar .sidebar-h1, nav.sidebar .sidebar-h2 {
+  padding: 0 0.7rem;
+  color: var(--foreground);
+  font-size: 0.76rem;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+nav.sidebar h1,
+nav.sidebar .sidebar-h1 {
+  margin: 0 0 0.2rem;
+}
+
+nav.sidebar h1 + p,
+nav.sidebar .sidebar-h1 + p {
+  margin: 0 0 1rem;
+  padding: 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+nav.sidebar h2,
+nav.sidebar .sidebar-h2 {
+  margin: 1.45rem 0 0.4rem;
+}
+
+nav.sidebar h2 + ul,
+nav.sidebar .sidebar-h2 + ul {
+  margin-left: 0.5rem;
+}
+
+nav ul {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+nav ul ul {
+  margin-top: 0.15rem;
+  margin-left: 0.75rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid var(--border);
+}
+
+nav.sidebar li + li {
+  margin-top: 0.12rem;
+}
+
+nav.sidebar li:not(:has(> a)):not(.sidebar-branch) {
+  padding-left: 0.7rem;
+}
+
+.sidebar-branch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.sidebar-branch-row > a,
+.sidebar-branch-row > .sidebar-branch-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar-branch-label {
+  display: block;
+  padding: 0.44rem 0.7rem;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.38;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.sidebar-branch-label p {
+  margin: 0;
+}
+
+.sidebar-branch-label:has(a) {
+  padding: 0;
+  cursor: default;
+}
+
+.sidebar-branch-label:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-branch-toggle {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  appearance: none;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.sidebar-branch-toggle:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-branch-toggle::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.75px 1.75px 0;
+  transform: translateX(-1px) rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.sidebar-branch-toggle[aria-expanded="true"]::before {
+  transform: translateY(-1px) rotate(45deg);
+}
+
+nav.sidebar li.sidebar-branch[data-collapsed="true"] > ul,
+nav.sidebar li.sidebar-branch[data-collapsed="true"] > ol {
+  display: none;
+}
+
+nav.sidebar a {
+  display: block;
+  padding: 0.44rem 0.7rem;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.38;
+  text-decoration: none;
+  overflow-wrap: break-word;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+nav.sidebar a:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+nav.sidebar a[aria-current="page"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+  font-weight: 650;
+}
+
+.nav-chapter-previous {
+  float: left;
+}
+
+.nav-chapter-next {
+  float: right;
+}
+
+section#main {
+  grid-area: main;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+}
+
+.main-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+main {
+  --main-padding-top: 2.75rem;
+  width: min(100%, var(--content-width));
+  margin: 0 auto;
+  padding: var(--main-padding-top) 2.25rem 6rem;
+}
+
+main > :first-child {
+  margin-top: 0;
+}
+
+.mmdoc-chapter + .mmdoc-chapter {
+  margin-top: 2.5rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1000px;
+}
+
+.mmdoc-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 800px;
+}
+
+.mmdoc-chapter > :first-child {
+  margin-top: 0;
+}
+
+main [id] {
+  scroll-margin-top: 1.5rem;
+}
+
+main > :first-child[id],
+main > :first-child > [id]:first-child {
+  scroll-margin-top: calc(var(--main-padding-top) + 1rem);
+}
+
+main :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--foreground);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+main :is(h1, h2, h3, h4, h5, h6) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+main :is(h1, h2, h3, h4, h5, h6) a:hover {
+  color: var(--accent);
+}
+
+main :is(h2, h3, h4, h5, h6) > a[href]:only-child::after,
+main :is(h2, h3, h4, h5, h6) > a.heading-anchor::after {
+  content: " #" / "";
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+main :is(h2, h3, h4, h5, h6) > a[href]:only-child:hover::after,
+main :is(h2, h3, h4, h5, h6) > a[href]:only-child:focus-visible::after,
+main :is(h2, h3, h4, h5, h6) > a.heading-anchor:hover::after,
+main :is(h2, h3, h4, h5, h6) > a.heading-anchor:focus-visible::after {
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+main h1, main .md-h1 {
+  margin: 0 0 1.4rem;
+  font-size: clamp(2.1rem, 4.5vw, 2.85rem);
+  line-height: 1.12;
+}
+
+main h2, main .md-h2 {
+  margin: 3rem 0 0.95rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.65rem;
+  line-height: 1.25;
+}
+
+main h3, main .md-h3 {
+  margin: 2.25rem 0 0.7rem;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: 1.3rem;
+  line-height: 1.32;
+}
+
+main h4, main .md-h4 {
+  margin: 1.85rem 0 0.55rem;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: 1.08rem;
+  line-height: 1.4;
+}
+
+main h5, main h6, main .md-h5, main .md-h6 {
+  margin: 1.5rem 0 0.45rem;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
+main h6, main .md-h6 {
+  color: var(--muted);
+}
+
+main :is(p, ul, ol, dl, pre, table, blockquote) {
+  margin-top: 1.15rem;
+  margin-bottom: 0;
+}
+
+main pre, main table {
+  contain: layout style;
+}
+
+main :is(ul, ol) {
+  padding-left: 1.45rem;
+}
+
+main li + li {
+  margin-top: 0.35rem;
+}
+
+main li::marker {
+  color: var(--muted);
+}
+
+main dl {
+  margin-top: 1.35rem;
+}
+
+main dt {
+  color: var(--foreground);
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+main dd + dt,
+main dt + dt {
+  margin-top: 1.4rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+main dd {
+  margin: 0.45rem 0 0;
+  padding-left: 1.15rem;
+  border-left: 2px solid var(--border);
+}
+
+main dd > :first-child {
+  margin-top: 0;
+}
+
+main dd + dd {
+  margin-top: 0.75rem;
+}
+
+main hr {
+  margin: 2.75rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+main img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+main blockquote {
+  margin-left: 0;
+  padding: 0.75rem 1.15rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--muted);
+  background: var(--surface-muted);
+  font-size: 1.02rem;
+}
+
+main blockquote > :first-child {
+  margin-top: 0;
+}
+
+main table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-variant-numeric: tabular-nums;
+}
+
+main th, main td {
+  padding: 0.65rem 0.9rem;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+main th {
+  border-bottom: 2px solid var(--border);
+  background: var(--surface-muted);
+  font-weight: 650;
+}
+
+main tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--surface-muted) 45%, transparent);
+}
+
+main tr > :last-child {
+  border-right: 0;
+}
+
+main tr:last-child > td {
+  border-bottom: 0;
+}
+
+main .admonition {
+  margin-top: 1.4rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--green-accent) 32%, var(--border));
+  border-left: 4px solid var(--green-accent);
+  border-radius: 8px;
+  background: var(--green);
+}
+
+main .admonition .title {
+  margin: 0 0 0.4rem;
+  color: var(--green-title);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+main .note {
+  border-color: color-mix(in srgb, var(--blue-accent) 32%, var(--border));
+  border-left-color: var(--blue-accent);
+  background: var(--blue);
+}
+
+main .note .title {
+  color: var(--blue-title);
+}
+
+main .important {
+  border-color: color-mix(in srgb, var(--yellow-accent) 35%, var(--border));
+  border-left-color: var(--yellow-accent);
+  background: var(--yellow);
+}
+
+main .important .title {
+  color: var(--yellow-title);
+}
+
+main .attention, main .caution, main .warning {
+  border-color: color-mix(in srgb, var(--orange-accent) 35%, var(--border));
+  border-left-color: var(--orange-accent);
+  background: var(--orange);
+}
+
+main .attention .title, main .caution .title, main .warning .title {
+  color: var(--orange-title);
+}
+
+main .danger, main .error {
+  border-color: color-mix(in srgb, var(--red-accent) 35%, var(--border));
+  border-left-color: var(--red-accent);
+  background: var(--red);
+}
+
+main .danger .title, main .error .title {
+  color: var(--red-title);
+}
+
+main .admonition .title a {
+  color: inherit;
+}
+
+main .admonition > :first-child {
+  margin-top: 0;
+}
+
+main .admonition > :last-child {
+  margin-bottom: 0;
+}
+
+/* Pre-rendered MathML typography & helpers */
+math {
+  font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math",
+    "Apple Symbols", math;
+  font-size: 1.05em;
+}
+
+math[display="block"] {
+  font-size: 1.12em;
+}
+
+.mmdoc-math-display {
+  display: block;
+  margin: 1.25rem 0;
+  padding: 0.25rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.mmdoc-math-boxed {
+  border: 1px solid currentColor;
+  padding: 0.2em 0.35em;
+}
+
+.mmdoc-math-colorbox {
+  padding: 0.12em 0.3em;
+  border-radius: 3px;
+}
+
+.mmdoc-math-fcolorbox {
+  border: 1px solid currentColor;
+  padding: 0.12em 0.3em;
+  border-radius: 3px;
+}
+
+.mmdoc-math-cancel {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.05em),
+    currentColor calc(50% - 0.02em),
+    currentColor calc(50% + 0.02em),
+    transparent calc(50% + 0.05em)
+  );
+}
+
+.mmdoc-math-bcancel {
+  background: linear-gradient(
+    to bottom right,
+    transparent calc(50% - 0.05em),
+    currentColor calc(50% - 0.02em),
+    currentColor calc(50% + 0.02em),
+    transparent calc(50% + 0.05em)
+  );
+}
+
+.mmdoc-math-xcancel {
+  background:
+    linear-gradient(
+      to top right,
+      transparent calc(50% - 0.05em),
+      currentColor calc(50% - 0.02em),
+      currentColor calc(50% + 0.02em),
+      transparent calc(50% + 0.05em)
+    ),
+    linear-gradient(
+      to bottom right,
+      transparent calc(50% - 0.05em),
+      currentColor calc(50% - 0.02em),
+      currentColor calc(50% + 0.02em),
+      transparent calc(50% + 0.05em)
+    );
+}
+
+.mmdoc-math-sout {
+  text-decoration: line-through;
+}
+
+mtable.mmdoc-math-cases mtd {
+  text-align: left;
+  padding: 0.15em 0.45em;
+}
+
+mtable.mmdoc-math-align mtd {
+  padding: 0.15em 0.2em;
+}
+
+mtable.mmdoc-math-array mtd {
+  padding: 0.15em 0.45em;
+}
+
+mtable.mmdoc-math-array mtd.mmdoc-col-vl {
+  border-left: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtd.mmdoc-col-vld {
+  border-left: 1px dashed currentColor;
+}
+
+mtable.mmdoc-math-array mtd[data-vr="1"] {
+  border-right: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hline-top mtd {
+  border-top: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hline-bot mtd {
+  border-bottom: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hdash-top mtd {
+  border-top: 1px dashed currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hdash-bot mtd {
+  border-bottom: 1px dashed currentColor;
+}
+
+mtable.mmdoc-math-substack {
+  font-size: 0.75em;
+}
+
+mtable.mmdoc-math-tagged {
+  width: 100%;
+}
+
+mtd.mmdoc-math-tag {
+  text-align: right;
+  padding-left: 1.5em;
+}
+
+code {
+  padding: 0.14em 0.38em;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 5px;
+  background: var(--code-background);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+a code {
+  color: inherit;
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--code-background));
+}
+
+main :is(h1, h2, h3, h4, h5, h6) code {
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0.1em 0.42em;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--foreground);
+  background: var(--surface-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82em;
+  line-height: 1.35;
+}
+
+/* Syntax highlighting (a11y-light / a11y-dark WCAG AA+ palettes) */
+.light-theme {
+  --h-fg: #545454; --h-c: #696969; --h-k: #7928a1; --h-s: #008000;
+  --h-n: #aa5d00; --h-a: #aa5d00; --h-v: #d91e18; --h-t: #006f96;
+}
+.dark-theme {
+  --h-fg: #f8f8f2; --h-c: #d4d0ab; --h-k: #dcc6e0; --h-s: #abe338;
+  --h-n: #f5ab35; --h-a: #ffd700; --h-v: #ffa07a; --h-t: #00e0e0;
+}
+h-c { color: var(--h-c); }
+h-k { color: var(--h-k); }
+h-s { color: var(--h-s); }
+h-n, h-p { color: var(--h-n); }
+h-a { color: var(--h-a); }
+h-v { color: var(--h-v); }
+h-t { color: var(--h-t); }
+h-p { user-select: none; }
+
+pre {
+  position: relative;
+}
+
+pre code {
+  display: block;
+  padding: 1.05rem 1.2rem;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-background);
+  color: var(--h-fg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%);
+  font-size: 0.87rem;
+  line-height: 1.62;
+  tab-size: 2;
+  scrollbar-width: thin;
+}
+
+.chapter-pagination {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-top: 3.5rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.chapter-pagination-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--foreground);
+  background: var(--surface);
+  text-decoration: none;
+  transition: border-color 120ms ease, background-color 120ms ease,
+    color 120ms ease;
+}
+
+.chapter-pagination-link:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.chapter-pagination-next {
+  grid-column: 2;
+  text-align: right;
+}
+
+.chapter-pagination-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.chapter-pagination-title {
+  color: var(--accent);
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 700px) {
+  :root {
+    --topbar-height: 56px;
+  }
+
+  .body {
+    padding-top: env(safe-area-inset-top, 0px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "main"
+      "navtop";
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .nav-top-container {
+    padding-top: 0;
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+    box-shadow: 0 -1px 8px rgb(15 23 42 / 8%);
+  }
+
+  .nav-top {
+    justify-content: space-between;
+    padding: 6px 8px;
+  }
+
+  .nav-top .sidebar-toggle[aria-expanded="true"] {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  :root.mobile-top-nav .body {
+    padding-top: 0;
+    grid-template-areas:
+      "navtop"
+      "main";
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  :root.mobile-top-nav .nav-top-container {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 1px 6px rgb(15 23 42 / 5%);
+  }
+
+  .nav-top > :nth-child(4) {
+    margin-left: 0;
+  }
+
+  input:checked + .body > nav.sidebar {
+    display: block;
+  }
+
+  input:not(:checked) + .body > nav.sidebar {
+    display: none;
+  }
+
+  .search-visible input:checked + .body > nav.sidebar {
+    display: none;
+  }
+
+  nav.sidebar {
+    z-index: 2;
+    grid-area: main;
+    width: 100%;
+    padding: 1.4rem 1rem calc(5rem + env(safe-area-inset-bottom, 0px));
+    border-right: 0;
+  }
+
+  .nav-search {
+    width: 100%;
+    padding: 10px 1.25rem;
+  }
+
+  main {
+    --main-padding-top: 2rem;
+    padding: var(--main-padding-top) 1.25rem 5rem;
+  }
+
+  main h1 {
+    font-size: 2rem;
+  }
+
+  main h2 {
+    margin-top: 2.4rem;
+    font-size: 1.48rem;
+  }
+
+  main dd {
+    padding-left: 0.85rem;
+  }
+
+  .chapter-pagination {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chapter-pagination-next {
+    grid-column: 1;
+    text-align: left;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar-toggle::before,
+  .search-toggle::after,
+  .theme-toggle::before {
+    forced-color-adjust: none;
+  }
+
+  .nav-top button,
+  .nav-top a,
+  .sidebar-branch-toggle {
+    border: 1px solid ButtonBorder;
+  }
+
+  nav.sidebar a[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  main .admonition,
+  .chapter-pagination-link,
+  #search,
+  .skip-link {
+    border-color: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  :root, :root.dark-theme, :root.light-theme {
+    --background: #ffffff;
+    --foreground: #000000;
+    --surface: #ffffff;
+    --surface-muted: #f5f5f5;
+    --border: #cccccc;
+    --muted: #444444;
+    --accent: #000000;
+    --code-background: #f5f5f5;
+    color-scheme: light;
+  }
+
+  html, body, .body, section#main, .main-scroll {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .skip-link,
+  .nav-top-container,
+  nav.sidebar,
+  .nav-search,
+  .chapter-pagination {
+    display: none !important;
+  }
+
+  main {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+
+  main :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+
+  main :is(pre, blockquote, .admonition, tr, .mmdoc-math-display) {
+    break-inside: avoid;
+  }
+
+  .mmdoc-math-display {
+    overflow: visible;
+  }
+
+  pre code {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+}
+</style>
+    <title>mmdoc</title>
+  </head>
+  <body>
+  <a class='skip-link' href='#main-content'>Skip to main content</a>
+  <input type='checkbox' id='sidebar-checkbox' aria-hidden='true' tabindex='-1' style='display: none;'>
+  <div class='body'>
+    <header class='nav-top-container'>
+    <nav class='nav-top' aria-label='Documentation controls'>
+      <button type='button' class='sidebar-toggle' title='Toggle table of contents' aria-label='Toggle table of contents' aria-controls='sidebar' aria-expanded='true'></button>    <button type='button' class='theme-toggle' title='Switch to dark theme' aria-label='Switch to dark theme' aria-pressed='false'></button>    </nav>
+    </header>
+    <nav id='sidebar' class='sidebar' aria-label='Table of contents'>
+<p class='sidebar-heading sidebar-h2'>mmdoc docs</p>
+<ul>
+<li><a href="#introduction">Introduction</a></li>
+<li><a href="#features">Features</a></li>
+<li><a href="#users">Users of mmdoc</a></li>
+<li><a href="#install">Install</a></li>
+<li><a href="#usage">Usage</a></li>
+<li><a href="#contributing">Contributing</a></li>
+<li><a href="#license">License</a></li>
+</ul>
+    </nav>
+    <section id='main'>
+      <div class='main-scroll'>
+        <main id='main-content' tabindex='-1'>
+<div class='mmdoc-chapter'>
+<h1 id='introduction'><a href='#introduction'>
+Introduction
+</a></h1>
+<blockquote>
+<p>Minimal Markdown Documentation</p>
+</blockquote>
+<p>Given a table of contents Markdown file, and some other Markdown files, generate:</p>
+<ul>
+<li>A single-page HTML document</li>
+<li>Multi-page HTML documents, with full-text search</li>
+<li>Markdown chapters, an index for agents, and a full manual in one text file</li>
+</ul>
+<pre><code class="language-ShellSession"><h-p>$ </h-p>mmdoc project_name src_dir out_dir
+</code></pre>
+<p>For example:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p>mmdoc mmdoc doc out
+</code></pre>
+<p>takes a directory like</p>
+<pre><code class="language-text">doc
+├── contributing.md
+├── features.md
+├── install.md
+├── introduction.md
+├── license.md
+├── toc.md
+├── usage.md
+└── users.md
+</code></pre>
+<p>and outputs</p>
+<pre><code class="language-text">out
+├── multi
+│   ├── contributing
+│   │   ├── index.html
+│   │   └── index.md
+│   ├── favicon.svg
+│   ├── features
+│   │   ├── index.html
+│   │   └── index.md
+│   ├── fuse.basic.min.&lt;hash&gt;.js
+│   ├── index.html
+│   ├── index.md
+│   ├── install
+│   │   ├── index.html
+│   │   └── index.md
+│   ├── license
+│   │   ├── index.html
+│   │   └── index.md
+│   ├── llms-full.txt
+│   ├── llms.txt
+│   ├── mmdoc.&lt;hash&gt;.css
+│   ├── mmdoc.&lt;hash&gt;.js
+│   ├── mmdoc_search.&lt;hash&gt;.js
+│   ├── search_index.&lt;hash&gt;.js
+│   ├── usage
+│   │   ├── index.html
+│   │   └── index.md
+│   └── users
+│       ├── index.html
+│       └── index.md
+└── single
+    └── index.html
+</code></pre>
+<p>The multi-page output uses shared assets with content hashes in their names so
+browsers can cache them without serving stale content. The single-page output
+embeds its styling and scripts in <code>index.html</code> so it remains portable as one
+file. Images (<code>.svg</code>, <code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, <code>.gif</code>, <code>.bmp</code>) are
+copied to matching relative paths under both <code>out/multi/</code> and <code>out/single/</code>.</p>
+</div>
+<div class='mmdoc-chapter'>
+<h1 id='features'><a href='#features'>
+Features
+</a></h1>
+<ul>
+<li>No options.</li>
+<li>Fast and dependency-free: written in pure C23 with an in-tree linear-time Markdown engine and zero external runtime libraries.</li>
+<li>100% compatible with the official <a href="https://spec.commonmark.org/0.31.2/">CommonMark 0.31.2</a> specification test suite (all 652 test cases verified in <code>meson test</code>), plus documentation extensions for cross-reference anchors, GFM tables, admonitions, and definition lists.</li>
+<li>The HTML documents have zero-JavaScript build-time syntax highlighting across 22 languages powered by an in-tree linear-time SWAR/PDA lexer with compact HTML5 markup and WCAG AA+ light and dark palettes.</li>
+<li>Build-time TeX/MathJax math pre-rendering (<code>$...$</code>, <code>$$...$$</code>, <code>$`...`$</code>, <code>\\(...\\)</code>, <code>\\[...\\]</code>, and fenced <code>math</code> blocks) compiled directly to native HTML5 MathML Core with zero browser math JavaScript and zero external dependencies.</li>
+<li>Nested sidebar table-of-contents entries automatically collapse when nested lists become long, with per-entry toggle controls and <code>localStorage</code> persistence across refreshes and chapter navigation.</li>
+<li>The multi-page HTML documents have full-text search via <a href="https://fusejs.io/">fuse.js</a>.</li>
+<li>The multi-page documents share cacheable style and script assets, while the single-page document is self-contained.</li>
+<li>The generated interface includes keyboard-operable controls, a skip link, labelled navigation, and light and dark themes.</li>
+</ul>
+</div>
+<div class='mmdoc-chapter'>
+<h1 id='users'><a href='#users'>
+Users of mmdoc
+</a></h1>
+<ul>
+<li><a href="https://ryantm.github.io/mmdoc">This manual!</a></li>
+<li><a href="https://ryantm.github.io/nixpkgs">Ryan's rendering of the Nixpkgs manual</a></li>
+<li><a href="https://ryantm.com">Ryan's personal blog</a></li>
+</ul>
+<p>Please contact me at ryan@ryantm.com or make an issue at https://github.com/ryantm/mmdoc.</p>
+</div>
+<div class='mmdoc-chapter'>
+<h1 id='install'><a href='#install'>
+Install
+</a></h1>
+<p>To run the flake from source, enable the <a href="#development-tests">Nix features used by drvc</a>:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> run github:ryantm/mmdoc -- &lt;site name&gt; &lt;src&gt; &lt;out&gt;
+</code></pre>
+<p>You could install with Nix via</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> profile install github:ryantm/mmdoc
+</code></pre>
+<ul>
+<li><a href="https://search.nixos.org/packages?channel=unstable&amp;show=mmdoc&amp;from=0&amp;size=50&amp;sort=relevance&amp;type=packages&amp;query=mmdoc">mmdoc is packaged in Nixpkgs</a></li>
+</ul>
+<p>To build from source with Meson and Ninja (requires a C23 compiler such as GCC 15+ or Clang 19+):</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p>meson setup build --buildtype=release
+<h-p>$ </h-p>meson compile -C build
+<h-p>$ </h-p>meson install -C build
+</code></pre>
+<p>Packaging in other repositories is welcome and will be added here as they're made known.</p>
+</div>
+<div class='mmdoc-chapter'>
+<h1 id='usage'><a href='#usage'>
+Usage
+</a></h1>
+<h2>toc.md</h2>
+<p>The cross-references in <code>toc.md</code> select the source files to publish and set their reading order.</p>
+<h2 id='agent-markdown'><a href='#agent-markdown'>
+Reading the manual as Markdown
+</a></h2>
+<p>The usual <code>mmdoc PROJECT SRC OUT</code> command writes <code>llms.txt</code> at the root of
+<code>OUT/multi/</code>. An agent can read this index and follow a chapter link, such as
+<code>usage/index.md</code>, to fetch just the relevant text. For the whole manual in one
+request, fetch <code>llms-full.txt</code> from the same directory.</p>
+<p>Both forms keep code examples, tables, and mmdoc's explicit <code>{#id}</code> anchors.
+Cross-chapter links in individual chapters point to the corresponding Markdown
+file. In the full manual they point to an anchor within that file.</p>
+<p>When publishing from a branch on GitHub Pages, add an empty <code>.nojekyll</code> file
+at the published root so Pages serves the Markdown chapters at their original URLs.</p>
+<h2>Extensions beyond CommonMark</h2>
+<p>In order to be useful for Documentation, it uses several CommonMark extensions available in GitHub-flavored Markdown and <a href="https://pandoc.org/">Pandoc</a>.</p>
+<ul>
+<li>
+<p>Cross references</p>
+<p>Made with:</p>
+<pre><code class="language-text"># Heading {#heading-anchor-id}
+[inline]{#inline-anchor-id}
+</code></pre>
+<p>Referenced with:</p>
+<pre><code class="language-text">[heading](#heading-anchor-id)
+[inline](#inline-anchor-id)
+</code></pre>
+</li>
+<li>
+<p>GitHub tables</p>
+<pre><code class="language-text">| foo | bar |
+| --- | --- |
+| baz | bim |
+</code></pre>
+</li>
+<li>
+<p>Admonitions</p>
+<pre><code class="language-text">::: warning
+this is your last warning
+:::
+</code></pre>
+<div class='admonition warning'><p class='title'>Warning</p>
+<p>
+this is your last warning
+</p>
+</div>
+<pre><code class="language-text">::: {.example #anchor}
+this is your last warning
+:::
+</code></pre>
+<div class='admonition example'><p id='anchor' class='title'><a href='#anchor'>Example</a></p>
+<p>
+this is your last warning
+</p>
+</div>
+</li>
+<li>
+<p>Definition lists</p>
+<pre><code class="language-text">term 1
+
+: definition 1
+
+term 2
+
+: definition 2
+</code></pre>
+</li>
+<li>
+<p>Math (TeX / MathJax), pre-rendered to native HTML5 MathML at build time with zero browser math JavaScript:</p>
+<pre><code class="language-text">Inline math like $e^{i\pi} + 1 = 0$ (or $`a_1 + b_2`$, or \\(\alpha + \beta\\)) stays inline, while currency like $5 and $10 stays plain text.
+
+$$
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+$$
+
+```math
+|x| = \begin{cases}
+  x  &amp; \text{if } x \ge 0 \\
+  -x &amp; \text{if } x &lt; 0
+\end{cases}
+```
+</code></pre>
+<p>Inline math like <math><msup><mi>e</mi><mrow><mi>i</mi><mi>π</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo><mn>0</mn></math> stays inline, while currency like $5 and $10 stays plain text.</p>
+<div class="mmdoc-math-display"><math display="block"><msubsup><mo symmetric="true" largeop="true">∫</mo><mn>0</mn><mi mathvariant="normal">∞</mi></msubsup><msup><mi>e</mi><mrow><mo form="prefix">−</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></msup><mspace width="0.167em"></mspace><mi>d</mi><mi>x</mi><mo>=</mo><mfrac><msqrt><mi>π</mi></msqrt><mn>2</mn></mfrac></math></div>
+<div class="mmdoc-math-display"><math display="block"><mo stretchy="false">|</mo><mi>x</mi><mo stretchy="false">|</mo><mo>=</mo><mrow><mo stretchy="true" symmetric="true">{</mo><mtable class="mmdoc-math-cases"><mtr><mtd style="text-align:left"><mi>x</mi></mtd><mtd style="text-align:left"><mrow><mtext>if </mtext><mi>x</mi><mo>≥</mo><mn>0</mn></mrow></mtd></mtr><mtr><mtd style="text-align:left"><mrow><mo form="prefix">−</mo><mi>x</mi></mrow></mtd><mtd style="text-align:left"><mrow><mtext>if </mtext><mi>x</mi><mo>&lt;</mo><mn>0</mn></mrow></mtd></mtr></mtable></mrow></math></div>
+</li>
+</ul>
+<h2>Output &amp; CLI contract</h2>
+<ul>
+<li>The first anchor referenced in <code>toc.md</code> becomes the root page (<code>OUT/multi/index.html</code> and <code>OUT/multi/index.md</code>). Every other chapter is written to <code>OUT/multi/&lt;relative-path-without-extensions&gt;/index.html</code> and <code>index.md</code>.</li>
+<li><code>OUT/single/index.html</code> contains the entire manual in one self-contained HTML file (with CSS and JavaScript inlined).</li>
+<li>Output is deterministic across runs.</li>
+<li>Normal builds write nothing to standard output; all warnings and errors are written to standard error, and errors exit with status <code>1</code>.</li>
+</ul>
+<h2>Generated interface</h2>
+<p>The table of contents, search, theme, and chapter navigation controls are
+available from the top navigation bar. Press <code>/</code> or
+<kbd>Control</kbd>/<kbd>Command</kbd>+<kbd>K</kbd> to open search, then use
+the up and down arrow keys to cycle through results. Outside interactive
+controls, the left and right arrow keys (<code>ArrowLeft</code> / <code>ArrowRight</code>) move
+between chapters. A skip link appears when focused so keyboard users can move
+directly to the main content. Long nested lists in the sidebar table of
+contents auto-collapse and remember each entry's collapsed state in
+<code>localStorage</code> across refreshes and chapter navigation.</p>
+</div>
+<div class='mmdoc-chapter'>
+<h1 id='contributing'><a href='#contributing'>
+Contributing
+</a></h1>
+<p>For easy development, <code>nix</code> with <a href="https://nixos.wiki/wiki/Flakes">flakes support</a> is recommended.</p>
+<h2 id='development-tests'><a href='#development-tests'>
+Test
+</a></h2>
+<p>The flake uses <a href="https://github.com/drvlang/drvc">drvc</a> to build the native Meson project. It reads the source file set, system libraries, and build tools from <code>drvlang.json</code>. Enable <code>nix-command</code>, <code>flakes</code>, <code>ca-derivations</code>, <code>dynamic-derivations</code>, and <code>recursive-nix</code> on the client and daemon. The builder also needs the <code>recursive-nix</code> system feature.</p>
+<p>Compile mmdoc and run its tests:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> build
+<h-p>$ </h-p><h-n>nix</h-n> flake check
+</code></pre>
+<p>Run the same tests through the drvc CLI:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> run github:drvlang/drvc -- <h-n>test</h-n> -C .
+</code></pre>
+<p>To use a local Meson development build:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>mkdir</h-n> build &amp;&amp; <h-n>cd</h-n> build
+<h-p>$ </h-p>meson ..
+<h-p>$ </h-p>ninja <h-n>test</h-n>
+</code></pre>
+<h2>Format</h2>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> fmt
+</code></pre>
+<h2>Documentation</h2>
+<p>Build the mmdoc docs to <code>./result</code> with:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> develop -c doc-build
+</code></pre>
+<p>Continuously build the mmdoc docs and serve them on port 8000 with:</p>
+<pre><code class="language-ShellSession"><h-p>$ </h-p><h-n>nix</h-n> develop -c doc-watch
+</code></pre>
+<h2>Making a new release</h2>
+<ol>
+<li>run <code>./contrib/release {major.minor.patch}</code>. For example, <code>./contrib/release 0.16.0</code>.</li>
+<li>edit commit message</li>
+<li>push commit and tags to GitHub</li>
+</ol>
+</div>
+<div class='mmdoc-chapter'>
+<h1 id='license'><a href='#license'>
+License
+</a></h1>
+<p>The mmdoc project is licensed under the &quot;CC0 1.0 Universal&quot;. By contributing to this project, you agree to have your work licensed under that license.</p>
+<p>Other licenses that might be relevant to this project:</p>
+<ul>
+<li>
+<p><a href="https://github.com/krisk/fuse">fuse.js</a> source code is merged into the mmdoc binary so that it can be used in the HTML outputs.</p>
+</li>
+<li>
+<p>Some styling and HTML DOM object layout are based on <a href="https://github.com/rust-lang/mdBook/">mdBook</a> source code.</p>
+</li>
+<li>
+<p>The <a href="https://spec.commonmark.org/0.31.2/">CommonMark 0.31.2</a> test suite (<code>test/commonmark_0_31_2.json</code>) is licensed under CC-BY-SA 4.0 and is used only during testing.</p>
+</li>
+<li>
+<p>The <a href="https://github.com/mathjax/MathJax-src">MathJax</a> TeX test suite (<code>test/math_mathjax_suite.json</code>) is licensed under the Apache License 2.0 and is used only during testing.</p>
+</li>
+<li>
+<p>The <a href="https://github.com/roniemartinez/latex2mathml">latex2mathml</a> test suite (<code>test/math_latex2mathml_suite.json</code>) and <a href="https://github.com/ronkok/Temml">Temml</a> Mozilla/environment/Wikipedia math test fixtures (<code>test/math_temml_suite.json</code>) are licensed under the MIT License and are used only during testing.</p>
+</li>
+</ul>
+</div>
+        </main>
+      </div>
+      </section>
+    </div>
+<script>
+//// Viewport
+function syncVisualViewport() {
+  const vv = window.visualViewport
+  if (!vv)
+    return
+
+  const root = document.documentElement.style
+  if (vv.scale > 1.01 ||
+      (Math.abs(vv.height - window.innerHeight) <= 1 && vv.offsetTop <= 0)) {
+    if (root.getPropertyValue('--viewport-height'))
+      root.removeProperty('--viewport-height')
+    if (root.getPropertyValue('--viewport-top'))
+      root.removeProperty('--viewport-top')
+    return
+  }
+
+  root.setProperty('--viewport-height', `${vv.height}px`)
+  root.setProperty('--viewport-top', `${Math.max(0, vv.offsetTop)}px`)
+}
+
+if (window.visualViewport) {
+  syncVisualViewport()
+  window.visualViewport.addEventListener('resize', syncVisualViewport)
+  window.visualViewport.addEventListener('scroll', syncVisualViewport)
+  window.addEventListener('orientationchange', syncVisualViewport)
+}
+
+//// Sidebar
+const sidebarMedia = window.matchMedia('(max-width: 700px)')
+
+function getSidebarClosed() {
+  let closed = null
+  try { closed = localStorage.getItem('sidebar-closed') } catch (error) {}
+  return (closed ?? 'false') === 'true'
+}
+
+function isSidebarVisible() {
+  const checked = document.getElementById('sidebar-checkbox').checked
+  return sidebarMedia.matches ? checked : !checked
+}
+
+function updateSidebarToggle(visible) {
+  const label = visible ? 'Hide table of contents' : 'Show table of contents'
+  const expanded = String(visible)
+  document.querySelectorAll('.sidebar-toggle').forEach(button => {
+    if (button.getAttribute('aria-expanded') !== expanded)
+      button.setAttribute('aria-expanded', expanded)
+    if (button.getAttribute('aria-label') !== label) {
+      button.setAttribute('aria-label', label)
+      button.setAttribute('title', label)
+    }
+  })
+  const mainSection = document.getElementById('main')
+  if (mainSection !== null) {
+    const nextInert = sidebarMedia.matches && visible
+    if (mainSection.inert !== nextInert)
+      mainSection.inert = nextInert
+  }
+}
+
+function setSidebarVisible(visible) {
+  const cb = document.getElementById('sidebar-checkbox')
+  const nextChecked = sidebarMedia.matches ? visible : !visible
+  if (cb.checked !== nextChecked)
+    cb.checked = nextChecked
+  updateSidebarToggle(visible)
+}
+
+function toggleSidebar() {
+  setSidebarVisible(!isSidebarVisible())
+  if (!sidebarMedia.matches) {
+    try { localStorage.setItem('sidebar-closed', String(!isSidebarVisible())) } catch (error) {}
+  }
+  showCurrentPageInSidebar()
+}
+
+function closeSidebarOnMobileNavigation() {
+  if (!sidebarMedia.matches)
+    return
+
+  setSidebarVisible(false)
+}
+
+function setupSidebar() {
+  document.querySelectorAll('.sidebar-toggle').forEach(button => {
+    button.addEventListener('click', toggleSidebar)
+  })
+  const sidebar = document.querySelector('nav.sidebar')
+  if (sidebar !== null) {
+    sidebar.addEventListener('click', event => {
+      if (event.target.closest('a[href]') !== null)
+        closeSidebarOnMobileNavigation()
+    })
+  }
+  sidebarMedia.addEventListener('change', event => {
+    setSidebarVisible(event.matches ? false : !getSidebarClosed())
+  })
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !sidebarMedia.matches || !isSidebarVisible())
+      return
+    event.preventDefault()
+    setSidebarVisible(false)
+    const toggle = document.querySelector('.sidebar-toggle')
+    if (toggle !== null)
+      toggle.focus()
+  })
+  setSidebarVisible(sidebarMedia.matches ? false : !getSidebarClosed())
+}
+
+setupSidebar()
+
+//// Collapsible nested sidebar entries
+const SIDEBAR_AUTO_COLLAPSE_DESCENDANTS = 6
+const SIDEBAR_AUTO_COLLAPSE_TOTAL = 24
+const SIDEBAR_AUTO_COLLAPSE_LARGE_BRANCH = 3
+
+function getSidebarCollapseStorageKey() {
+  const baseEl = document.querySelector('base[href]')
+  let scope
+  if (baseEl !== null) {
+    try {
+      scope = new URL('.', document.baseURI).pathname
+    } catch (error) {
+      scope = normalizedPagePath(window.location.pathname)
+    }
+  } else {
+    scope = normalizedPagePath(window.location.pathname)
+  }
+  return `mmdoc-sidebar-collapsed:${scope}`
+}
+
+function loadSidebarCollapseState(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw)
+      return {}
+    const parsed = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed))
+      return parsed
+  } catch (error) {}
+  return {}
+}
+
+function saveSidebarCollapseState(storageKey, state) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state))
+  } catch (error) {}
+}
+
+function setSidebarBranchCollapsed(branch, collapsed) {
+  const expanded = !collapsed
+  branch.dataset.collapsed = String(collapsed)
+  const toggle = branch.querySelector(':scope > .sidebar-branch-row > .sidebar-branch-toggle')
+  const label = branch.dataset.branchLabel || 'section'
+  if (toggle !== null) {
+    toggle.setAttribute('aria-expanded', String(expanded))
+    const actionLabel = expanded ? `Collapse ${label}` : `Expand ${label}`
+    toggle.setAttribute('aria-label', actionLabel)
+    toggle.setAttribute('title', actionLabel)
+  }
+  for (let i = 0; i < branch.children.length; i++) {
+    const child = branch.children[i]
+    if (child.tagName === 'UL' || child.tagName === 'OL')
+      child.hidden = collapsed
+  }
+}
+
+function setupCollapsibleSidebar() {
+  const sidebar = document.querySelector('nav.sidebar')
+  if (sidebar === null)
+    return
+
+  const allItems = sidebar.querySelectorAll('li')
+  const totalItems = allItems.length
+  const storageKey = getSidebarCollapseStorageKey()
+  const savedState = loadSidebarCollapseState(storageKey)
+  const seenIds = new Map()
+  let sublistCounter = 0
+
+  for (let i = 0; i < allItems.length; i++) {
+    const li = allItems[i]
+    const sublists = []
+    for (let j = 0; j < li.children.length; j++) {
+      const child = li.children[j]
+      if (child.tagName === 'UL' || child.tagName === 'OL')
+        sublists.push(child)
+    }
+    if (sublists.length === 0)
+      continue
+
+    /* Compute nesting depth (1 = top-level li with nested list) */
+    let depth = 0
+    let cur = li.parentElement
+    while (cur !== null && cur !== sidebar) {
+      if (cur.tagName === 'UL' || cur.tagName === 'OL')
+        depth++
+      cur = cur.parentElement
+    }
+
+    let descendantCount = 0
+    for (let j = 0; j < sublists.length; j++)
+      descendantCount += sublists[j].querySelectorAll('li').length
+
+    /* Collect header nodes (everything before the first nested list) */
+    const headerNodes = []
+    for (let node = li.firstChild; node !== null; node = node.nextSibling) {
+      if (node.nodeType === 1 && (node.tagName === 'UL' || node.tagName === 'OL'))
+        break
+      headerNodes.push(node)
+    }
+
+    let directLink = null
+    for (let j = 0; j < headerNodes.length; j++) {
+      const node = headerNodes[j]
+      if (node.nodeType === 1 && node.tagName === 'A') {
+        directLink = node
+        break
+      }
+      if (node.nodeType === 1) {
+        const innerLink = node.querySelector('a')
+        if (innerLink !== null) {
+          directLink = innerLink
+          break
+        }
+      }
+    }
+
+    let labelText = ''
+    if (directLink !== null) {
+      labelText = (directLink.textContent || '').trim()
+    } else {
+      for (let j = 0; j < headerNodes.length; j++)
+        labelText += headerNodes[j].textContent || ''
+      labelText = labelText.trim()
+    }
+
+    let baseId = ''
+    if (directLink !== null && directLink.getAttribute('href')) {
+      baseId = `href:${directLink.getAttribute('href')}`
+    } else {
+      baseId = `text:${depth}:${labelText}`
+    }
+    const occ = (seenIds.get(baseId) || 0) + 1
+    seenIds.set(baseId, occ)
+    const entryId = occ === 1 ? baseId : `${baseId}#${occ}`
+
+    li.classList.add('sidebar-branch')
+    li.dataset.tocId = entryId
+    li.dataset.branchLabel = labelText || 'section'
+
+    /* Assign deterministic IDs to nested lists for aria-controls */
+    const controlledIds = []
+    for (let j = 0; j < sublists.length; j++) {
+      if (!sublists[j].id)
+        sublists[j].id = `sidebar-sublist-${++sublistCounter}`
+      controlledIds.push(sublists[j].id)
+    }
+
+    const row = document.createElement('div')
+    row.className = 'sidebar-branch-row'
+
+    if (directLink !== null && headerNodes.every(n => n === directLink ||
+        (n.nodeType === 3 && n.textContent.trim() === ''))) {
+      for (let j = 0; j < headerNodes.length; j++) {
+        if (headerNodes[j] !== directLink)
+          headerNodes[j].remove()
+      }
+      row.appendChild(directLink)
+    } else {
+      const labelEl = document.createElement('div')
+      labelEl.className = 'sidebar-branch-label'
+      for (let j = 0; j < headerNodes.length; j++)
+        labelEl.appendChild(headerNodes[j])
+      if (directLink === null) {
+        labelEl.addEventListener('click', () => {
+          const next = li.dataset.collapsed !== 'true'
+          li.dataset.userState = 'true'
+          setSidebarBranchCollapsed(li, next)
+          savedState[entryId] = next
+          saveSidebarCollapseState(storageKey, savedState)
+        })
+      }
+      row.appendChild(labelEl)
+    }
+
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'sidebar-branch-toggle'
+    toggle.setAttribute('aria-controls', controlledIds.join(' '))
+    toggle.addEventListener('click', () => {
+      const next = li.dataset.collapsed !== 'true'
+      li.dataset.userState = 'true'
+      setSidebarBranchCollapsed(li, next)
+      savedState[entryId] = next
+      saveSidebarCollapseState(storageKey, savedState)
+    })
+    row.appendChild(toggle)
+    li.insertBefore(row, sublists[0])
+
+    const shouldAutoCollapse =
+      descendantCount >= SIDEBAR_AUTO_COLLAPSE_DESCENDANTS ||
+      (totalItems >= SIDEBAR_AUTO_COLLAPSE_TOTAL &&
+        (descendantCount >= SIDEBAR_AUTO_COLLAPSE_LARGE_BRANCH || depth >= 2))
+
+    const hasSaved = Object.prototype.hasOwnProperty.call(savedState, entryId)
+    let collapsed
+    if (hasSaved) {
+      li.dataset.userState = 'true'
+      collapsed = Boolean(savedState[entryId])
+    } else {
+      collapsed = shouldAutoCollapse
+    }
+    setSidebarBranchCollapsed(li, collapsed)
+  }
+}
+
+setupCollapsibleSidebar()
+
+function normalizedPagePath(pathname) {
+  const withoutIndex = pathname.replace(/\/index\.html?$/i, '')
+  return withoutIndex.replace(/\/$/, '') || '/'
+}
+
+function scrollSidebarToLink(sidebar, link) {
+  if (!isSidebarVisible())
+    return
+  window.requestAnimationFrame(() => {
+    const sidebarRect = sidebar.getBoundingClientRect()
+    if (sidebarRect.height === 0)
+      return
+
+    const linkRect = link.getBoundingClientRect()
+    const offset = linkRect.top + linkRect.height / 2 -
+      (sidebarRect.top + sidebarRect.height / 2)
+
+    sidebar.scrollTop += offset
+  })
+}
+
+function showCurrentPageInSidebar() {
+  const sidebar = document.querySelector('nav.sidebar')
+  if (sidebar === null)
+    return
+
+  const currentOrigin = window.location.origin
+  const currentPath = normalizedPagePath(window.location.pathname)
+  const currentHash = window.location.hash
+  let firstMatch = null
+  let hashMatch = null
+  const links = sidebar.getElementsByTagName('a')
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i]
+    if (!link.hasAttribute('href') || link.origin !== currentOrigin)
+      continue
+    if (normalizedPagePath(link.pathname) !== currentPath)
+      continue
+    if (firstMatch === null)
+      firstMatch = link
+    if (currentHash !== '' && link.hash === currentHash) {
+      hashMatch = link
+      break
+    }
+  }
+
+  const currentPageLink = hashMatch ?? firstMatch
+  if (currentPageLink === null)
+    return
+
+  const prevCurrent = sidebar.querySelector('a[aria-current="page"]')
+  if (prevCurrent !== null && prevCurrent !== currentPageLink)
+    prevCurrent.removeAttribute('aria-current')
+  if (prevCurrent !== currentPageLink)
+    currentPageLink.setAttribute('aria-current', 'page')
+
+  /* Auto-expand strict ancestor branches enclosing the active page unless the
+   * user explicitly collapsed them and saved that preference in localStorage. */
+  const ownLi = currentPageLink.closest('li')
+  let branch = ownLi && ownLi.parentElement
+    ? ownLi.parentElement.closest('li.sidebar-branch')
+    : null
+  while (branch !== null) {
+    if (branch.dataset.collapsed === 'true' && branch.dataset.userState !== 'true')
+      setSidebarBranchCollapsed(branch, false)
+    branch = branch.parentElement ? branch.parentElement.closest('li.sidebar-branch') : null
+  }
+
+  scrollSidebarToLink(sidebar, currentPageLink)
+}
+
+showCurrentPageInSidebar()
+window.addEventListener('hashchange', showCurrentPageInSidebar)
+
+//// Theme
+
+function getDefaultTheme() {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function getSelectedTheme() {
+  let theme = null
+  try { theme = localStorage.getItem('theme') } catch (error) {}
+  return theme === 'light' || theme === 'dark' ? theme : getDefaultTheme()
+}
+
+function saveSelectedTheme(theme) {
+  try { localStorage.setItem('theme', theme) } catch (error) {}
+}
+
+function updateThemeToggle(theme) {
+  const dark = theme === 'dark'
+  const pressed = String(dark)
+  const label = dark ? 'Switch to light theme' : 'Switch to dark theme'
+  document.querySelectorAll('.theme-toggle').forEach(button => {
+    if (button.getAttribute('aria-pressed') !== pressed)
+      button.setAttribute('aria-pressed', pressed)
+    if (button.getAttribute('aria-label') !== label) {
+      button.setAttribute('aria-label', label)
+      button.setAttribute('title', label)
+    }
+  })
+}
+
+function applyTheme(theme) {
+  const root = document.documentElement
+  const addClass = theme === 'dark' ? 'dark-theme' : 'light-theme'
+  const removeClass = theme === 'dark' ? 'light-theme' : 'dark-theme'
+  if (root.classList.contains(removeClass))
+    root.classList.remove(removeClass)
+  if (!root.classList.contains(addClass))
+    root.classList.add(addClass)
+  updateThemeToggle(theme)
+}
+
+function toggleTheme() {
+  const next = getSelectedTheme() === 'dark' ? 'light' : 'dark'
+  saveSelectedTheme(next)
+  applyTheme(next)
+}
+
+document.querySelectorAll('.theme-toggle').forEach(el => {
+  el.addEventListener('click', toggleTheme)
+})
+applyTheme(getSelectedTheme())
+
+//// Keyboard-scrollable regions (zero initial TBT: check only visible elements
+//// on first paint, and observe the rest lazily on first scroll or Tab key)
+function updateScrollableBatch(elems) {
+  if (elems.length === 0)
+    return
+  const states = elems.map(el => el.scrollWidth > el.clientWidth + 1)
+  for (let i = 0; i < elems.length; i++) {
+    const el = elems[i]
+    if (states[i]) {
+      if (el.getAttribute('role') !== 'region') {
+        el.setAttribute('tabindex', '0')
+        el.setAttribute('role', 'region')
+        el.setAttribute(
+          'aria-label',
+          el.tagName === 'TABLE'
+            ? 'Scrollable table'
+            : el.classList.contains('mmdoc-math-display')
+              ? 'Scrollable equation'
+              : 'Scrollable code block')
+      }
+    } else if (el.getAttribute('role') === 'region') {
+      el.removeAttribute('tabindex')
+      el.removeAttribute('role')
+      el.removeAttribute('aria-label')
+    }
+  }
+}
+
+let scrollableObserverStarted = false
+
+function startScrollableObserver() {
+  if (scrollableObserverStarted || typeof IntersectionObserver !== 'function')
+    return
+  scrollableObserverStarted = true
+  const visible = new Set()
+  const observer = new IntersectionObserver(entries => {
+    const toCheck = []
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]
+      if (entry.isIntersecting) {
+        visible.add(entry.target)
+        toCheck.push(entry.target)
+      } else {
+        visible.delete(entry.target)
+      }
+    }
+    updateScrollableBatch(toCheck)
+  }, { rootMargin: '200px 0px' })
+
+  const elems = Array.from(document.querySelectorAll('main pre code, main table, main .mmdoc-math-display'))
+  let idx = 0
+  function observeChunk() {
+    const end = Math.min(idx + 50, elems.length)
+    for (; idx < end; idx++)
+      observer.observe(elems[idx])
+    if (idx < elems.length)
+      setTimeout(observeChunk, 0)
+  }
+  observeChunk()
+
+  let resizeTimer = null
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      updateScrollableBatch(Array.from(visible))
+    }, 150)
+  })
+}
+
+window.addEventListener('load', () => {
+  const initial = []
+  const elems = document.querySelectorAll('main pre code, main table, main .mmdoc-math-display')
+  const limit = Math.min(elems.length, 6)
+  for (let i = 0; i < limit; i++)
+    initial.push(elems[i])
+  updateScrollableBatch(initial)
+  const scroller = document.querySelector('.main-scroll')
+  if (scroller !== null)
+    scroller.addEventListener('scroll', startScrollableObserver, { once: true, passive: true })
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Tab')
+      startScrollableObserver()
+  }, { once: true })
+})
+
+function isInteractiveTarget(target) {
+  return target.closest(
+    'a, button, input, select, textarea, [contenteditable="true"]') !== null
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+      event.shiftKey || isInteractiveTarget(event.target))
+    return
+
+  let button = null
+  if (event.key === 'ArrowLeft') {
+    button = document.getElementById('chapter-previous-button')
+  }
+  else if (event.key === 'ArrowRight') {
+    button = document.getElementById('chapter-next-button')
+  }
+  if (button !== null) {
+    event.preventDefault()
+    button.click()
+  }
+})
+</script>
+  </body>
+</html>
