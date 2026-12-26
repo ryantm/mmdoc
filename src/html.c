@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: CC0-1.0 */
 #include "html.h"
 #include "asset.h"
-#include <ctype.h>
+#include "fast_scan.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,56 +28,23 @@ static const char *html_escape_entity(char c, size_t *len) {
 }
 
 int html_write_escaped(FILE *file, const char *text) {
-  const char *run = text;
-  const char *p = text;
-  while (*p != '\0') {
-    size_t entity_len = 0;
-    const char *entity = html_escape_entity(*p, &entity_len);
-    if (entity != nullptr) {
-      size_t run_len = (size_t)(p - run);
-      if (run_len > 0 && fwrite(run, 1, run_len, file) != run_len)
+  size_t len = strlen(text);
+  size_t pos = 0;
+  while (pos < len) {
+    size_t clean = mmdoc_scan_html_clean(text + pos, len - pos, true);
+    if (clean > 0 && fwrite(text + pos, 1, clean, file) != clean)
+      return -1;
+    pos += clean;
+    if (pos < len) {
+      size_t entity_len = 0;
+      const char *entity = html_escape_entity(text[pos], &entity_len);
+      if (entity == nullptr ||
+          fwrite(entity, 1, entity_len, file) != entity_len)
         return -1;
-      if (fwrite(entity, 1, entity_len, file) != entity_len)
-        return -1;
-      run = p + 1;
+      pos++;
     }
-    p++;
   }
-  size_t tail_len = (size_t)(p - run);
-  if (tail_len > 0 && fwrite(run, 1, tail_len, file) != tail_len)
-    return -1;
   return 0;
-}
-
-char *html_escape_string(const char *text) {
-  size_t extra = 0;
-  size_t len = 0;
-  for (const char *p = text; *p != '\0'; p++) {
-    size_t entity_len = 0;
-    if (html_escape_entity(*p, &entity_len) != nullptr)
-      extra += entity_len - 1;
-    len++;
-  }
-  char *out = malloc(len + extra + 1);
-  if (out == nullptr)
-    return nullptr;
-  if (extra == 0) {
-    memcpy(out, text, len + 1);
-    return out;
-  }
-  char *dst = out;
-  for (const char *p = text; *p != '\0'; p++) {
-    size_t entity_len = 0;
-    const char *entity = html_escape_entity(*p, &entity_len);
-    if (entity != nullptr) {
-      memcpy(dst, entity, entity_len);
-      dst += entity_len;
-    } else {
-      *dst++ = *p;
-    }
-  }
-  *dst = '\0';
-  return out;
 }
 
 char *mmdoc_url_encode_path(const char *path) {
@@ -88,20 +55,22 @@ char *mmdoc_url_encode_path(const char *path) {
     return nullptr;
   char *dst = out;
   for (const unsigned char *p = (const unsigned char *)path; *p != '\0'; p++) {
-    if (isalnum(*p) || *p == '-' || *p == '.' || *p == '_' || *p == '~' ||
-        *p == '/') {
-      *dst++ = (char)*p;
+    unsigned char c = *p;
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' ||
+        c == '~' || c == '/') {
+      *dst++ = (char)c;
     } else {
       *dst++ = '%';
-      *dst++ = hex[*p >> 4];
-      *dst++ = hex[*p & 0x0f];
+      *dst++ = hex[c >> 4];
+      *dst++ = hex[c & 0x0f];
     }
   }
   *dst = '\0';
   return out;
 }
 
-int html_theme_init(FILE *file) {
+static int html_theme_init(FILE *file) {
   return fputs("    <script>\n"
                "      (() => {\n"
                "        let theme = null\n"
@@ -130,6 +99,77 @@ int html_theme_init(FILE *file) {
                "document.documentElement.classList.add('mobile-top-nav')\n"
                "      })()\n"
                "    </script>\n",
+               file) == EOF
+             ? -1
+             : 0;
+}
+
+int html_write_head_start(FILE *file, const char *base_href, const char *desc,
+                          const char *desc_suffix) {
+  if (fputs("<!doctype html>\n"
+            "<html lang='en'>\n"
+            "  <head>\n",
+            file) == EOF)
+    return -1;
+  if (base_href != nullptr &&
+      (fputs("    <base href='", file) == EOF ||
+       fputs(base_href, file) == EOF || fputs("'>\n", file) == EOF))
+    return -1;
+  if (fputs("    <meta charset='utf-8'>\n"
+            "    <meta name='viewport' content='width=device-width, "
+            "initial-scale=1.0, viewport-fit=cover'>\n",
+            file) == EOF ||
+      html_theme_init(file) != 0 ||
+      fputs("    <meta name='description' content='", file) == EOF ||
+      html_write_escaped(file, desc) != 0 ||
+      (desc_suffix != nullptr && fputs(desc_suffix, file) == EOF) ||
+      fputs("'>\n"
+            "    <link rel='icon' href='favicon.svg'>\n",
+            file) == EOF)
+    return -1;
+  return 0;
+}
+
+int html_write_body_nav_start(FILE *file, const char *skip_prefix,
+                              bool with_search) {
+  if (fputs("  </head>\n"
+            "  <body>\n"
+            "  <a class='skip-link' href='",
+            file) == EOF ||
+      (skip_prefix != nullptr && fputs(skip_prefix, file) == EOF) ||
+      fputs("#main-content'>Skip to main content</a>\n"
+            "  <input type='checkbox' id='sidebar-checkbox' aria-hidden='true' "
+            "tabindex='-1' style='display: none;'>\n"
+            "  <div class='body'>\n"
+            "    <header class='nav-top-container'>\n"
+            "    <nav class='nav-top' aria-label='Documentation controls'>\n"
+            "      <button type='button' class='sidebar-toggle' "
+            "title='Toggle table of contents' "
+            "aria-label='Toggle table of contents' aria-controls='sidebar' "
+            "aria-expanded='true'></button>",
+            file) == EOF)
+    return -1;
+  if (with_search &&
+      fputs("    <button type='button' class='search-toggle' "
+            "title='Open search (/)' "
+            "aria-label='Open search' aria-controls='search-panel' "
+            "aria-expanded='false'></button>",
+            file) == EOF)
+    return -1;
+  return fputs("    <button type='button' class='theme-toggle' "
+               "title='Switch to dark theme' "
+               "aria-label='Switch to dark theme' "
+               "aria-pressed='false'></button>",
+               file) == EOF
+             ? -1
+             : 0;
+}
+
+int html_write_sidebar_start(FILE *file) {
+  return fputs("    </nav>\n"
+               "    </header>\n"
+               "    <nav id='sidebar' class='sidebar' "
+               "aria-label='Table of contents'>\n",
                file) == EOF
              ? -1
              : 0;

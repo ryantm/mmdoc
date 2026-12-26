@@ -42,58 +42,20 @@ static int write_page_head_and_nav(FILE *page_file, Inputs inputs,
                                    const AnchorLocation *anchor_location,
                                    const AnchorLocation *prev_anchor_location,
                                    const AnchorLocation *next_anchor_location) {
-  if (fputs("<!doctype html>\n"
-            "<html lang='en'>\n"
-            "  <head>\n"
-            "    <base href='",
-            page_file) == EOF ||
-      fputs(anchor_location->multipage_base_href, page_file) == EOF ||
-      fputs("'>\n"
-            "    <meta charset='utf-8'>\n"
-            "    <meta name='viewport' content='width=device-width, "
-            "initial-scale=1.0, viewport-fit=cover'>\n",
-            page_file) == EOF ||
-      html_theme_init(page_file) != 0 ||
-      fputs("    <meta name='description' content='", page_file) == EOF ||
-      html_write_escaped(page_file, anchor_location->title[0] != '\0'
-                                        ? anchor_location->title
-                                        : inputs.project_name) != 0 ||
-      (anchor_location->title[0] == '\0' &&
-       fputs(" documentation", page_file) == EOF) ||
-      fputs("'>\n"
-            "    <link rel='icon' href='favicon.svg'>\n"
-            "    <link rel='stylesheet' href='",
-            page_file) == EOF ||
+  bool has_title = anchor_location->title[0] != '\0';
+  if (html_write_head_start(page_file, anchor_location->multipage_base_href,
+                            has_title ? anchor_location->title
+                                      : inputs.project_name,
+                            has_title ? nullptr : " documentation") != 0 ||
+      fputs("    <link rel='stylesheet' href='", page_file) == EOF ||
       fputs(asset_file_name(ASSET_MMDOC_CSS), page_file) == EOF ||
       fputs("'>\n    <title>", page_file) == EOF ||
       html_write_escaped(page_file, anchor_location->title) != 0 ||
       fputs(" | ", page_file) == EOF ||
       html_write_escaped(page_file, inputs.project_name) != 0 ||
-      fputs("</title>\n"
-            "  </head>\n"
-            "  <body>\n"
-            "  <a class='skip-link' href='",
-            page_file) == EOF ||
-      fputs(anchor_location->multipage_url, page_file) == EOF ||
-      fputs("#main-content'>Skip to main content</a>\n"
-            "  <input type='checkbox' id='sidebar-checkbox' aria-hidden='true' "
-            "tabindex='-1' style='display: none;'>\n"
-            "  <div class='body'>\n"
-            "    <header class='nav-top-container'>\n"
-            "    <nav class='nav-top' aria-label='Documentation controls'>\n"
-            "      <button type='button' class='sidebar-toggle' "
-            "title='Toggle table of contents' "
-            "aria-label='Toggle table of contents' aria-controls='sidebar' "
-            "aria-expanded='true'></button>"
-            "    <button type='button' class='search-toggle' "
-            "title='Open search (/)' "
-            "aria-label='Open search' aria-controls='search-panel' "
-            "aria-expanded='false'></button>"
-            "    <button type='button' class='theme-toggle' "
-            "title='Switch to dark theme' "
-            "aria-label='Switch to dark theme' "
-            "aria-pressed='false'></button>",
-            page_file) == EOF)
+      fputs("</title>\n", page_file) == EOF ||
+      html_write_body_nav_start(page_file, anchor_location->multipage_url,
+                                true) != 0)
     return -1;
 
   if (prev_anchor_location != nullptr) {
@@ -129,13 +91,7 @@ static int write_page_head_and_nav(FILE *page_file, Inputs inputs,
     return -1;
   }
 
-  return fputs("    </nav>\n"
-               "    </header>\n"
-               "    <nav id='sidebar' class='sidebar' "
-               "aria-label='Table of contents'>\n",
-               page_file) == EOF
-             ? -1
-             : 0;
+  return html_write_sidebar_start(page_file);
 }
 
 static int write_page_after_toc(FILE *page_file) {
@@ -202,11 +158,9 @@ write_chapter_pagination(FILE *page_file,
   return fputs("        </nav>\n", page_file) == EOF ? -1 : 0;
 }
 
-static int
-write_page_footer_with_placeholder(FILE *page_file, bool has_code_block,
-                                   const AnchorLocation *prev_anchor_location,
-                                   const AnchorLocation *next_anchor_location,
-                                   off_t *out_hash_offset) {
+static int write_page_footer_with_placeholder(
+    FILE *page_file, const AnchorLocation *prev_anchor_location,
+    const AnchorLocation *next_anchor_location, off_t *out_hash_offset) {
   if (write_chapter_pagination(page_file, prev_anchor_location,
                                next_anchor_location) != 0 ||
       fputs("        </main>\n"
@@ -215,7 +169,6 @@ write_page_footer_with_placeholder(FILE *page_file, bool has_code_block,
             page_file) == EOF)
     return -1;
 
-  (void)has_code_block;
   if (fputs("<script defer src='", page_file) == EOF ||
       fputs(asset_file_name(ASSET_MMDOC_JS), page_file) == EOF ||
       fputs("'></script>\n<script defer src='", page_file) == EOF ||
@@ -286,8 +239,7 @@ static int write_markdown_index_entry(FILE *index,
   return failed ? -1 : 0;
 }
 
-static int write_static_assets(const char *out, bool any_code_blocks) {
-  (void)any_code_blocks;
+static int write_static_assets(const char *out) {
   static constexpr AssetId always_assets[] = {
       ASSET_FUSE_BASIC_MIN_JS,
       ASSET_MMDOC_CSS,
@@ -350,7 +302,6 @@ int mmdoc_multi_write_chapter_files(Inputs inputs, const MmdocTocHtml *toc_html,
   char io_buf[65536];
   setvbuf(page_file, io_buf, _IOFBF, sizeof(io_buf));
 
-  bool has_code_block = toc_html->has_code_block || chap->has_code_block;
   bool failed =
       write_page_head_and_nav(page_file, inputs, loc, prev, next) != 0 ||
       write_toc_with_url(page_file, toc_html, loc->multipage_url) != 0 ||
@@ -358,7 +309,7 @@ int mmdoc_multi_write_chapter_files(Inputs inputs, const MmdocTocHtml *toc_html,
       mmdoc_write_patched_html(page_file, &chap->single_html,
                                chap->html_patches,
                                chap->html_patches_used) != 0 ||
-      write_page_footer_with_placeholder(page_file, has_code_block, prev, next,
+      write_page_footer_with_placeholder(page_file, prev, next,
                                          out_hash_offset) != 0;
 
   if (ferror(page_file))
@@ -408,7 +359,6 @@ int mmdoc_multi_stream_open(MmdocMultiStream *ms, Inputs inputs,
                                        &ms->toc_html);
   if (toc_rc != 0)
     return -1;
-  ms->any_code_blocks = ms->toc_html.has_code_block;
 
   ms->staging = mmdoc_file_path(out, ".mmdoc-XXXXXX");
   if (ms->staging == nullptr || mkdtemp(ms->staging) == nullptr) {
@@ -465,8 +415,7 @@ int mmdoc_multi_stream_open(MmdocMultiStream *ms, Inputs inputs,
 int mmdoc_multi_stream_commit_chapter(MmdocMultiStream *ms,
                                       const AnchorLocation *chapter,
                                       const MmdocBuf *full_md,
-                                      const MmdocBuf *search_json,
-                                      bool has_code_block) {
+                                      const MmdocBuf *search_json) {
   if (ms->failed)
     return -1;
   size_t idx = ms->chapters_committed;
@@ -496,7 +445,6 @@ int mmdoc_multi_stream_commit_chapter(MmdocMultiStream *ms,
     }
   }
 
-  ms->any_code_blocks = ms->any_code_blocks || has_code_block;
   ms->chapters_committed++;
   return 0;
 }
@@ -535,8 +483,7 @@ int mmdoc_multi_stream_finish(MmdocMultiStream *ms, Inputs inputs,
   if (!failed && publish_staged_file(ms->search_path, inputs.out_multi,
                                      search_index_name) != 0)
     failed = true;
-  if (!failed &&
-      write_static_assets(inputs.out_multi, ms->any_code_blocks) != 0)
+  if (!failed && write_static_assets(inputs.out_multi) != 0)
     failed = true;
 
   /* 2. Patch the exact 16-byte hash slot in every multi/<chap>/index.html. */

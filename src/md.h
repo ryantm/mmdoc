@@ -24,11 +24,13 @@ typedef enum : uint8_t {
   MD_PARAGRAPH,
   MD_HEADING,
   MD_CODE_BLOCK,
+  MD_MATH_BLOCK,
   MD_HTML_BLOCK,
   MD_THEMATIC_BREAK,
   /* Inlines */
   MD_TEXT,
   MD_CODE,
+  MD_MATH_INLINE,
   MD_SOFTBREAK,
   MD_LINEBREAK,
   MD_EMPH,
@@ -121,7 +123,6 @@ typedef struct {
   uint32_t refs_cap;
   uint32_t refs_used;
 
-  bool has_code_block;
   bool has_deflist;
   bool meta_only;
   bool anchor_overflow;
@@ -147,7 +148,7 @@ static inline const char *md_aux_ptr(const MdDoc *doc, const MdNode *n) {
 const MdExtra *md_find_extra(const MdDoc *doc, uint32_t node_id);
 
 /* Parse Markdown buffer or file into a flat-array zero-copy MdDoc.
- * Collects anchors, first anchored heading title, and has_code_block in-pass.
+ * Collects anchors and first anchored heading title in-pass.
  * Returns 0 on success, -1 on I/O, allocation, or anchor-length error. */
 [[nodiscard]] int md_parse_buffer(MdDoc *doc, const char *data, size_t len,
                                   const char *file_path, bool collect_meta);

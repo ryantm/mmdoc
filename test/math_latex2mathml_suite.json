@@ -1,0 +1,1621 @@
+{
+ "source": "https://github.com/roniemartinez/latex2mathml",
+ "license": "MIT",
+ "cases": [
+  {
+   "id": "single-identifier",
+   "latex": "x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "multiple-identifier",
+   "latex": "xyz",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>x</mi><mi>y</mi><mi>z</mi></mrow></math>"
+  },
+  {
+   "id": "single-number",
+   "latex": "3",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>3</mn></mrow></math>"
+  },
+  {
+   "id": "multiple-numbers",
+   "latex": "333",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>333</mn></mrow></math>"
+  },
+  {
+   "id": "decimal-numbers",
+   "latex": "12.34",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>12.34</mn></mrow></math>"
+  },
+  {
+   "id": "numbers-and-identifiers",
+   "latex": "12x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>12</mn><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "single-operator",
+   "latex": "+",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0002B;</mo></mrow></math>"
+  },
+  {
+   "id": "numbers-and-operators",
+   "latex": "3-2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>3</mn><mo>&#x02212;</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "numbers-and-operators-times",
+   "latex": "3 \\times 2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>3</mn><mo>&#x000D7;</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "numbers-and-operators-cdot",
+   "latex": "3 \\cdot 2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>3</mn><mo>&#x000B7;</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "numbers-and-operators-div",
+   "latex": "3 \\div 2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>3</mn><mo>&#x000F7;</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "numbers-identifiers-and-operators",
+   "latex": "3x*2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>3</mn><mi>x</mi><mo>&#x0002A;</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "single-group",
+   "latex": "{a}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>a</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "multiple-groups",
+   "latex": "{a}{b}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>a</mi></mrow><mrow><mi>b</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "inner-group",
+   "latex": "{a+{b}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>a</mi><mo>&#x0002B;</mo><mrow><mi>b</mi></mrow></mrow></mrow></math>"
+  },
+  {
+   "id": "over",
+   "latex": "1 \\over 2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow></math>"
+  },
+  {
+   "id": "over-inside-braces",
+   "latex": "{1 \\over 2}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow></mrow></math>"
+  },
+  {
+   "id": "complex-matrix",
+   "latex": "\\begin{matrix}a_{1} & b_{2} \\\\ c_{3} & d_{4} \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><msub><mi>a</mi><mrow><mn>1</mn></mrow></msub></mtd><mtd><msub><mi>b</mi><mrow><mn>2</mn></mrow></msub></mtd></mtr><mtr><mtd><msub><mi>c</mi><mrow><mn>3</mn></mrow></msub></mtd><mtd><msub><mi>d</mi><mrow><mn>4</mn></mrow></msub></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "null-delimiter",
+   "latex": "\\left\\{ \\begin{array} { l } { 3x - 5y + 4z = 0} \\\\ { x - y + 8z = 0} \\\\ { 2x - 6y + z = 0} \\end{array} \\right.",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x0007B;</mo><mtable><mtr><mtd columnalign=\"left\"><mrow><mn>3</mn><mi>x</mi><mo>&#x02212;</mo><mn>5</mn><mi>y</mi><mo>&#x0002B;</mo><mn>4</mn><mi>z</mi><mo>&#x0003D;</mo><mn>0</mn></mrow></mtd></mtr><mtr><mtd columnalign=\"left\"><mrow><mi>x</mi><mo>&#x02212;</mo><mi>y</mi><mo>&#x0002B;</mo><mn>8</mn><mi>z</mi><mo>&#x0003D;</mo><mn>0</mn></mrow></mtd></mtr><mtr><mtd columnalign=\"left\"><mrow><mn>2</mn><mi>x</mi><mo>&#x02212;</mo><mn>6</mn><mi>y</mi><mo>&#x0002B;</mo><mi>z</mi><mo>&#x0003D;</mo><mn>0</mn></mrow></mtd></mtr></mtable><mo stretchy=\"true\" fence=\"true\" form=\"postfix\" /></mrow></mrow></math>"
+  },
+  {
+   "id": "subscript",
+   "latex": "a_b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>a</mi><mi>b</mi></msub></mrow></math>"
+  },
+  {
+   "id": "superscript",
+   "latex": "a^b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>a</mi><mi>b</mi></msup></mrow></math>"
+  },
+  {
+   "id": "subscript-and-superscript",
+   "latex": "a_b^c",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msubsup><mi>a</mi><mi>b</mi><mi>c</mi></msubsup></mrow></math>"
+  },
+  {
+   "id": "superscript-and-subscript",
+   "latex": "a^b_c",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msubsup><mi>a</mi><mi>c</mi><mi>b</mi></msubsup></mrow></math>"
+  },
+  {
+   "id": "subscript-within-curly-braces",
+   "latex": "{a_b}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><msub><mi>a</mi><mi>b</mi></msub></mrow></mrow></math>"
+  },
+  {
+   "id": "superscript-within-curly-braces",
+   "latex": "{a^b}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><msup><mi>a</mi><mi>b</mi></msup></mrow></mrow></math>"
+  },
+  {
+   "id": "superscript-subscript-and-curly-braces",
+   "latex": "a^{i+1}_3",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msubsup><mi>a</mi><mn>3</mn><mrow><mi>i</mi><mo>&#x0002B;</mo><mn>1</mn></mrow></msubsup></mrow></math>"
+  },
+  {
+   "id": "simple-fraction",
+   "latex": "\\frac{1}{2}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac></mrow></math>"
+  },
+  {
+   "id": "square-root",
+   "latex": "\\sqrt{2}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msqrt><mrow><mn>2</mn></mrow></msqrt></mrow></math>"
+  },
+  {
+   "id": "root",
+   "latex": "\\sqrt[3]{2}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mroot><mrow><mn>2</mn></mrow><mn>3</mn></mroot></mrow></math>"
+  },
+  {
+   "id": "binomial",
+   "latex": "\\binom{2}{3}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x00028;</mo><mfrac linethickness=\"0\"><mrow><mn>2</mn></mrow><mrow><mn>3</mn></mrow></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "left-and-right",
+   "latex": "\\left(x\\right)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x00028;</mo><mi>x</mi><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">&#x00029;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "space",
+   "latex": "\\,",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mspace width=\"0.167em\" /></mrow></math>"
+  },
+  {
+   "id": "matrix",
+   "latex": "\\begin{matrix}a & b \\\\ c & d \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-without-begin-and-end",
+   "latex": "\\matrix{a & b \\\\ c & d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-with-alignment",
+   "latex": "\\begin{matrix*}[r]a & b \\\\ c & d \\end{matrix*}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd columnalign=\"right\"><mi>a</mi></mtd><mtd columnalign=\"right\"><mi>b</mi></mtd></mtr><mtr><mtd columnalign=\"right\"><mi>c</mi></mtd><mtd columnalign=\"right\"><mi>d</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-with-negative-sign",
+   "latex": "\\begin{matrix}-a & b \\\\ c & d \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mo>&#x02212;</mo><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "pmatrix",
+   "latex": "\\begin{pmatrix}a & b \\\\ c & d \\end{pmatrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x00028;</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable><mo>&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "simple-array",
+   "latex": "\\begin{array}{cr} 1 & 2 \\\\ 3 & 4 \\end{array}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd columnalign=\"center\"><mn>1</mn></mtd><mtd columnalign=\"right\"><mn>2</mn></mtd></mtr><mtr><mtd columnalign=\"center\"><mn>3</mn></mtd><mtd columnalign=\"right\"><mn>4</mn></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "array-with-vertical-bar",
+   "latex": "\\begin{array}{c|rl} 1 & 2 & 3 \\\\ 4 & 5 & 6 \\end{array}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable columnlines=\"solid none\"><mtr><mtd columnalign=\"center\"><mn>1</mn></mtd><mtd columnalign=\"right\"><mn>2</mn></mtd><mtd columnalign=\"left\"><mn>3</mn></mtd></mtr><mtr><mtd columnalign=\"center\"><mn>4</mn></mtd><mtd columnalign=\"right\"><mn>5</mn></mtd><mtd columnalign=\"left\"><mn>6</mn></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "array-with-horizontal-lines",
+   "latex": "\\begin{array}{cr} 1 & 2 \\\\ 3 & 4 \\\\ \\hline 5 & 6 \\\\ \\hdashline 7 & 8 \\end{array}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable rowlines=\"none solid dashed\"><mtr><mtd columnalign=\"center\"><mn>1</mn></mtd><mtd columnalign=\"right\"><mn>2</mn></mtd></mtr><mtr><mtd columnalign=\"center\"><mn>3</mn></mtd><mtd columnalign=\"right\"><mn>4</mn></mtd></mtr><mtr><mtd columnalign=\"center\"><mn>5</mn></mtd><mtd columnalign=\"right\"><mn>6</mn></mtd></mtr><mtr><mtd columnalign=\"center\"><mn>7</mn></mtd><mtd columnalign=\"right\"><mn>8</mn></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "issue-33",
+   "latex": "\\begin{bmatrix}\n             a_{1,1} & a_{1,2} & \\cdots & a_{1,n} \\\\\n             a_{2,1} & a_{2,2} & \\cdots & a_{2,n} \\\\\n             \\vdots  & \\vdots  & \\ddots & \\vdots  \\\\\n             a_{m,1} & a_{m,2} & \\cdots & a_{m,n}\n            \\end{bmatrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0005B;</mo><mtable><mtr><mtd><msub><mi>a</mi><mrow><mn>1</mn><mo>&#x0002C;</mo><mn>1</mn></mrow></msub></mtd><mtd><msub><mi>a</mi><mrow><mn>1</mn><mo>&#x0002C;</mo><mn>2</mn></mrow></msub></mtd><mtd><mo>&#x022EF;</mo></mtd><mtd><msub><mi>a</mi><mrow><mn>1</mn><mo>&#x0002C;</mo><mi>n</mi></mrow></msub></mtd></mtr><mtr><mtd><msub><mi>a</mi><mrow><mn>2</mn><mo>&#x0002C;</mo><mn>1</mn></mrow></msub></mtd><mtd><msub><mi>a</mi><mrow><mn>2</mn><mo>&#x0002C;</mo><mn>2</mn></mrow></msub></mtd><mtd><mo>&#x022EF;</mo></mtd><mtd><msub><mi>a</mi><mrow><mn>2</mn><mo>&#x0002C;</mo><mi>n</mi></mrow></msub></mtd></mtr><mtr><mtd><mo>&#x022EE;</mo></mtd><mtd><mo>&#x022EE;</mo></mtd><mtd><mo>&#x022F1;</mo></mtd><mtd><mo>&#x022EE;</mo></mtd></mtr><mtr><mtd><msub><mi>a</mi><mrow><mi>m</mi><mo>&#x0002C;</mo><mn>1</mn></mrow></msub></mtd><mtd><msub><mi>a</mi><mrow><mi>m</mi><mo>&#x0002C;</mo><mn>2</mn></mrow></msub></mtd><mtd><mo>&#x022EF;</mo></mtd><mtd><msub><mi>a</mi><mrow><mi>m</mi><mo>&#x0002C;</mo><mi>n</mi></mrow></msub></mtd></mtr></mtable><mo>&#x0005D;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-42",
+   "latex": "\\sqrt { ( - 25 ) ^ { 2 } } = \\pm 25",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msqrt><mrow><mo stretchy=\"false\">&#x00028;</mo><mo>&#x02212;</mo><mn>25</mn><msup><mo stretchy=\"false\">&#x00029;</mo><mrow><mn>2</mn></mrow></msup></mrow></msqrt><mo>&#x0003D;</mo><mi>&#x000B1;</mi><mn>25</mn></mrow></math>"
+  },
+  {
+   "id": "issue-45-lt",
+   "latex": "2 < 5",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>2</mn><mo>&#x0003C;</mo><mn>5</mn></mrow></math>"
+  },
+  {
+   "id": "issue-45-gt",
+   "latex": "2 > 5",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>2</mn><mo>&#x0003E;</mo><mn>5</mn></mrow></math>"
+  },
+  {
+   "id": "And",
+   "latex": "\\And",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x00026;</mi></mrow></math>"
+  },
+  {
+   "id": "issue-44",
+   "latex": "\\left(- x^{3} + 5\\right)^{5}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x00028;</mo><mo>&#x02212;</mo><msup><mi>x</mi><mrow><mn>3</mn></mrow></msup><mo>&#x0002B;</mo><mn>5</mn><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">&#x00029;</mo></mrow><mrow><mn>5</mn></mrow></msup></mrow></math>"
+  },
+  {
+   "id": "issue-51",
+   "latex": "\\mathbb{R}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x0211D;</mi></mrow></math>"
+  },
+  {
+   "id": "issue-52",
+   "latex": "\\bar{z_1} = z_2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mrow><msub><mi>z</mi><mn>1</mn></msub></mrow><mo stretchy=\"true\">&#x000AF;</mo></mover><mo>&#x0003D;</mo><msub><mi>z</mi><mn>2</mn></msub></mrow></math>"
+  },
+  {
+   "id": "issue-60-1",
+   "latex": "\\mathrm{...}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo>&#x0002E;</mo><mo>&#x0002E;</mo><mo>&#x0002E;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "issue-60-2",
+   "latex": "\\mathrm{...}+\\mathrm{...}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo>&#x0002E;</mo><mo>&#x0002E;</mo><mo>&#x0002E;</mo></mrow><mo>&#x0002B;</mo><mrow><mo>&#x0002E;</mo><mo>&#x0002E;</mo><mo>&#x0002E;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "issue-61",
+   "latex": "\\frac{x + 4}{x + \\frac{123 \\left(\\sqrt{x} + 5\\right)}{x + 4} - 8}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mrow><mi>x</mi><mo>&#x0002B;</mo><mn>4</mn></mrow><mrow><mi>x</mi><mo>&#x0002B;</mo><mfrac><mrow><mn>123</mn><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x00028;</mo><msqrt><mrow><mi>x</mi></mrow></msqrt><mo>&#x0002B;</mo><mn>5</mn><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">&#x00029;</mo></mrow></mrow><mrow><mi>x</mi><mo>&#x0002B;</mo><mn>4</mn></mrow></mfrac><mo>&#x02212;</mo><mn>8</mn></mrow></mfrac></mrow></math>"
+  },
+  {
+   "id": "issue-63",
+   "latex": "\\sqrt {\\sqrt {\\left( x^{3}\\right) + v}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msqrt><mrow><msqrt><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x00028;</mo><msup><mi>x</mi><mrow><mn>3</mn></mrow></msup><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">&#x00029;</mo></mrow><mo>&#x0002B;</mo><mi>v</mi></mrow></msqrt></mrow></msqrt></mrow></math>"
+  },
+  {
+   "id": "empty-subscript",
+   "latex": "1_{}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mn>1</mn><mrow /></msub></mrow></math>"
+  },
+  {
+   "id": "Bmatrix",
+   "latex": "\\begin{Bmatrix}\\end{Bmatrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0007B;</mo><mtable /><mo>&#x0007D;</mo></mrow></math>"
+  },
+  {
+   "id": "vmatrix",
+   "latex": "\\begin{vmatrix}\\end{vmatrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0007C;</mo><mtable /><mo>&#x0007C;</mo></mrow></math>"
+  },
+  {
+   "id": "upper-Vmatrix",
+   "latex": "\\begin{Vmatrix}\\end{Vmatrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02016;</mo><mtable /><mo>&#x02016;</mo></mrow></math>"
+  },
+  {
+   "id": "command-inside-matrix",
+   "latex": "\\begin{matrix}1^2\\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><msup><mn>1</mn><mn>2</mn></msup></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-ending-in-an-empty-cell",
+   "latex": "\\begin{matrix} a & \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>a</mi></mtd><mtd /></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-last-row-ending-in-an-empty-cell",
+   "latex": "\\begin{matrix} a & b \\\\ c & \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd /></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-last-row-of-empty-cells",
+   "latex": "\\begin{matrix} a & b \\\\ & \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd /><mtd /></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "matrix-ending-in-a-line-break",
+   "latex": "\\begin{matrix} a & b \\\\ \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "backslash-e",
+   "latex": "\\e",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>\\e</mi></mrow></math>"
+  },
+  {
+   "id": "issue-77",
+   "latex": "\\left[\\begin{matrix}1 & 0 & 0 & 0\\\\0 & 1 & 0 & 0\\\\0 & 0 & 1 & 0\\\\0 & 0 & 0 & 1\\end{matrix}\\right]",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">[</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd><mtd><mn>0</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>0</mn></mtd><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">]</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "logarithm",
+   "latex": "\\log{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>log</mi><mrow><mi>x</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "logarithm-with-base",
+   "latex": "\\log_2{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>log</mi><mn>2</mn></msub><mrow><mi>x</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "exponent-without-base-works",
+   "latex": "^3",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi /><mn>3</mn></msup></mrow></math>"
+  },
+  {
+   "id": "limit-at-plus-infinity",
+   "latex": "\\lim_{x \\to +\\infty} f(x)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mo>lim</mo><mrow><mi>x</mi><mo>&#x02192;</mo><mo>&#x0002B;</mo><mo>&#x0221E;</mo></mrow></msub><mi>f</mi><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "inf",
+   "latex": "\\inf_{x > s}f(x)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mo>inf</mo><mrow><mi>x</mi><mo>&#x0003E;</mo><mi>s</mi></mrow></msub><mi>f</mi><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-76",
+   "latex": "\\int\\limits_{0}^{\\pi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mo>&#x0222B;</mo><mrow><mn>0</mn></mrow><mrow><mi>&#x003C0;</mi></mrow></munderover></mrow></math>"
+  },
+  {
+   "id": "issue-301-a",
+   "latex": "\\int\\limits^{\\pi}_{0}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mo>&#x0222B;</mo><mrow><mn>0</mn></mrow><mrow><mi>&#x003C0;</mi></mrow></munderover></mrow></math>"
+  },
+  {
+   "id": "issue-301-b",
+   "latex": "\\int\\limits_{\\pi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mo>&#x0222B;</mo><mrow><mi>&#x003C0;</mi></mrow></munder></mrow></math>"
+  },
+  {
+   "id": "issue-301-c",
+   "latex": "\\int\\limits^{\\pi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mo>&#x0222B;</mo><mrow><mi>&#x003C0;</mi></mrow></mover></mrow></math>"
+  },
+  {
+   "id": "issue-75-1-row",
+   "latex": "\\substack{ \\xi{2}=g{\\left(x \\right)}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle scriptlevel=\"1\"><mtable><mtr><mtd><mi>&#x003BE;</mi><mrow><mn>2</mn></mrow><mo>&#x0003D;</mo><mi>g</mi><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x00028;</mo><mi>x</mi><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">&#x00029;</mo></mrow></mrow></mtd></mtr></mtable></mstyle></mrow></math>"
+  },
+  {
+   "id": "issue-75-2-rows",
+   "latex": "\\sum_{\\substack{1\\le i\\le n\\\\ i\\ne j}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mo>&#x02211;</mo><mrow><mstyle scriptlevel=\"1\"><mtable><mtr><mtd><mn>1</mn><mo>&#x02264;</mo><mi>i</mi><mo>&#x02264;</mo><mi>n</mi></mtd></mtr><mtr><mtd><mi>i</mi><mo>&#x02260;</mo><mi>j</mi></mtd></mtr></mtable></mstyle></mrow></munder></mrow></math>"
+  },
+  {
+   "id": "issue-91",
+   "latex": "\\tan x+\\sec x+\\cos x+\\sin x+\\cot x+\\csc x+\\arccos x+\\arcsin x+\\arctan x +\\cosh x+\\coth x+\\sinh x+\\tanh x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>tan</mi><mi>x</mi><mo>&#x0002B;</mo><mi>sec</mi><mi>x</mi><mo>&#x0002B;</mo><mi>cos</mi><mi>x</mi><mo>&#x0002B;</mo><mi>sin</mi><mi>x</mi><mo>&#x0002B;</mo><mi>cot</mi><mi>x</mi><mo>&#x0002B;</mo><mi>csc</mi><mi>x</mi><mo>&#x0002B;</mo><mi>arccos</mi><mi>x</mi><mo>&#x0002B;</mo><mi>arcsin</mi><mi>x</mi><mo>&#x0002B;</mo><mi>arctan</mi><mi>x</mi><mo>&#x0002B;</mo><mi>cosh</mi><mi>x</mi><mo>&#x0002B;</mo><mi>coth</mi><mi>x</mi><mo>&#x0002B;</mo><mi>sinh</mi><mi>x</mi><mo>&#x0002B;</mo><mi>tanh</mi><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "issue-98",
+   "latex": "p_{\\max}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>p</mi><mrow><mo>max</mo></mrow></msub></mrow></math>"
+  },
+  {
+   "id": "issue-103",
+   "latex": "\\vec{AB}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mrow><mi>A</mi><mi>B</mi></mrow><mo stretchy=\"true\">&#x02192;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "issue-106",
+   "latex": "\\begin{cases} {x=1} \\\\ {y=-2}\\end{cases}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x0007B;</mo><mtable><mtr><mtd columnalign=\"left\"><mrow><mi>x</mi><mo>&#x0003D;</mo><mn>1</mn></mrow></mtd></mtr><mtr><mtd columnalign=\"left\"><mrow><mi>y</mi><mo>&#x0003D;</mo><mo>&#x02212;</mo><mn>2</mn></mrow></mtd></mtr></mtable></mrow></mrow></math>"
+  },
+  {
+   "id": "issue-108-1",
+   "latex": "\\max f",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>max</mo><mi>f</mi></mrow></math>"
+  },
+  {
+   "id": "issue-108-2",
+   "latex": "\\max \\{a, b, c\\}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>max</mo><mo stretchy=\"false\">&#x0007B;</mo><mi>a</mi><mo>&#x0002C;</mo><mi>b</mi><mo>&#x0002C;</mo><mi>c</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-108-3",
+   "latex": "\\min{(x, y)}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>min</mo><mrow><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo>&#x0002C;</mo><mi>y</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "issue-112-1",
+   "latex": "\\dot A",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>A</mi><mo>&#x002D9;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "issue-112-2",
+   "latex": "\\dot{A}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mrow><mi>A</mi></mrow><mo>&#x002D9;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "issue-109-1",
+   "latex": "\\operatorname{sn}x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>sn</mo><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "issue-109-2",
+   "latex": "\\operatorname{sn}(x+y)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>sn</mo><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo>&#x0002B;</mo><mi>y</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-118",
+   "latex": "\\text{Let}\\ x=\\text{number of cats}.",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext>Let</mtext><mtext>&#x000A0;</mtext><mi>x</mi><mo>&#x0003D;</mo><mtext>number&#x000A0;of&#x000A0;cats</mtext><mo>&#x0002E;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-125-1-overset",
+   "latex": "F(a,n)=\\overset{a-a-a\\cdots-a}{}ntext{个}a",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>F</mi><mo stretchy=\"false\">&#x00028;</mo><mi>a</mi><mo>&#x0002C;</mo><mi>n</mi><mo stretchy=\"false\">&#x00029;</mo><mo>&#x0003D;</mo><mover><mrow /><mrow><mi>a</mi><mo>&#x02212;</mo><mi>a</mi><mo>&#x02212;</mo><mi>a</mi><mo>&#x022EF;</mo><mo>&#x02212;</mo><mi>a</mi></mrow></mover><mi>n</mi><mi>t</mi><mi>e</mi><mi>x</mi><mi>t</mi><mrow><mi>个</mi></mrow><mi>a</mi></mrow></math>"
+  },
+  {
+   "id": "issue-125-2-overset",
+   "latex": "a\\,\\overset{?}{=}\\,b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>a</mi><mspace width=\"0.167em\" /><mover><mrow><mo>&#x0003D;</mo></mrow><mrow><mo>&#x0003F;</mo></mrow></mover><mspace width=\"0.167em\" /><mi>b</mi></mrow></math>"
+  },
+  {
+   "id": "issue-125-3-underset",
+   "latex": "\\underset ab",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mi>b</mi><mi>a</mi></munder></mrow></math>"
+  },
+  {
+   "id": "issue-125-4-mathop",
+   "latex": "a\\mathop{t}b\\mathop{t}c",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>a</mi><mo><mrow><mi>t</mi></mrow></mo><mi>b</mi><mo><mrow><mi>t</mi></mrow></mo><mi>c</mi></mrow></math>"
+  },
+  {
+   "id": "issue-125-4-limits",
+   "latex": "\\mathop{x}\\limits_0^1",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mo><mrow><mi>x</mi></mrow></mo><mn>0</mn><mn>1</mn></munderover></mrow></math>"
+  },
+  {
+   "id": "big",
+   "latex": "\\Bigg[\\bigg[\\Big[\\big[[",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo minsize=\"2.470em\" maxsize=\"2.470em\">[</mo><mo minsize=\"2.047em\" maxsize=\"2.047em\">[</mo><mo minsize=\"1.623em\" maxsize=\"1.623em\">[</mo><mo minsize=\"1.2em\" maxsize=\"1.2em\">[</mo><mo stretchy=\"false\">[</mo></mrow></math>"
+  },
+  {
+   "id": "global-fonts",
+   "latex": "x\\rm {\\text{var} = 1+\\{b\\}}\\sf \\Delta",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>x</mi><mrow><mtext>var</mtext><mo>&#x0003D;</mo><mn>1</mn><mo>&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"normal\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow><mi mathvariant=\"sans-serif\">&#x00394;</mi></mrow></math>"
+  },
+  {
+   "id": "prime",
+   "latex": "f'(x) = 2x, f''(x) = 2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>f</mi><mi>&#x02032;</mi></msup><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo><mo>&#x0003D;</mo><mn>2</mn><mi>x</mi><mo>&#x0002C;</mo><msup><mi>f</mi><mi>&#x02033;</mi></msup><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo><mo>&#x0003D;</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "issue-462-triple-prime",
+   "latex": "f'''(x)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>f</mi><mi>&#x02034;</mi></msup><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-462-quadruple-prime",
+   "latex": "f''''(x)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>f</mi><mi>&#x02057;</mi></msup><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-462-quintuple-prime",
+   "latex": "f'''''(x)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>f</mi><mi>&#x02032;&#x02032;&#x02032;&#x02032;&#x02032;</mi></msup><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "issue-462-octuple-prime",
+   "latex": "f''''''''(x)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>f</mi><mi>&#x02032;&#x02032;&#x02032;&#x02032;&#x02032;&#x02032;&#x02032;&#x02032;</mi></msup><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "prime-no-base",
+   "latex": "'x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi /><mi>&#x02032;</mi></msup><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "spaces",
+   "latex": "|\\,|\\:|\\>|\\;|\\\\|\\!|\\quad|\\qquad|\\hspace1em|\\hspace{10ex}|\\enspace|\\hskip1em|\\kern-1.5pt|\\mkern10mu|\n            \\mskip18mu|\\mspace18mu|\\negthinspace|\\negmedspace|\\negthickspace|\\nobreakspace|\\space|\\thinspace|",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"0.167em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"0.222em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"0.222em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"0.278em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace linebreak=\"newline\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"negativethinmathspace\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"1em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"2em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"1em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"10ex\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"0.5em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"1em\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"-1.5pt\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"10mu\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"18mu\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"18mu\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"negativethinmathspace\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"negativemediummathspace\" /><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"negativethickmathspace\" /><mo stretchy=\"false\">&#x0007C;</mo><mtext>&#x000A0;</mtext><mo stretchy=\"false\">&#x0007C;</mo><mtext>&#x000A0;</mtext><mo stretchy=\"false\">&#x0007C;</mo><mspace width=\"thinmathspace\" /><mo stretchy=\"false\">&#x0007C;</mo></mrow></math>"
+  },
+  {
+   "id": "pipe",
+   "latex": "|x|",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">&#x0007C;</mo><mi>x</mi><mo stretchy=\"false\">&#x0007C;</mo></mrow></math>"
+  },
+  {
+   "id": "double-pipe",
+   "latex": "\\|x\\|",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo fence=\"false\" stretchy=\"false\">&#x02016;</mo><mi>x</mi><mo fence=\"false\" stretchy=\"false\">&#x02016;</mo></mrow></math>"
+  },
+  {
+   "id": "tilde",
+   "latex": "Hello~World",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>H</mi><mi>e</mi><mi>l</mi><mi>l</mi><mi>o</mi><mtext>&#x000A0;</mtext><mi>W</mi><mi>o</mi><mi>r</mi><mi>l</mi><mi>d</mi></mrow></math>"
+  },
+  {
+   "id": "tilde-and-space-in-text",
+   "latex": "\\text{ Hello~World }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext>&#x000A0;Hello~World&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "comments",
+   "latex": "% this is hidden\n            100\\%!% this is hidden, too",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>100</mn><mi>&#x00025;</mi><mo>&#x00021;</mo></mrow></math>"
+  },
+  {
+   "id": "escaped-characters",
+   "latex": "\\#\\$\\%\\&\\_\\{\\}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x00023;</mi><mi>&#x00024;</mi><mi>&#x00025;</mi><mi>&#x00026;</mi><mi>&#x0005F;</mi><mo stretchy=\"false\">&#x0007B;</mo><mo stretchy=\"false\">&#x0007D;</mo></mrow></math>"
+  },
+  {
+   "id": "above",
+   "latex": "{a \\above 1pt b} + {c \\above {1.5pt} d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mfrac linethickness=\"1pt\"><mi>a</mi><mi>b</mi></mfrac></mrow><mo>&#x0002B;</mo><mrow><mfrac linethickness=\"1.5pt\"><mi>c</mi><mi>d</mi></mfrac></mrow></mrow></math>"
+  },
+  {
+   "id": "acute",
+   "latex": "\\acute a \\acute{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x000B4;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x000B4;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "atop-and-atopwithdelims",
+   "latex": "a \\atop {b \\atopwithdelims | \\} c}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac linethickness=\"0\"><mi>a</mi><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x0007C;</mo><mfrac linethickness=\"0\"><mi>b</mi><mi>c</mi></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">}</mo></mrow></mfrac></mrow></math>"
+  },
+  {
+   "id": "abovewithdelims",
+   "latex": "{a \\abovewithdelims [ ] 1pt b} + {c \\abovewithdelims . . {1.5pt} d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">[</mo><mfrac linethickness=\"1pt\"><mi>a</mi><mi>b</mi></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">]</mo></mrow><mo>&#x0002B;</mo><mrow><mfrac linethickness=\"1.5pt\"><mi>c</mi><mi>d</mi></mfrac></mrow></mrow></math>"
+  },
+  {
+   "id": "blackboard-bold",
+   "latex": "\\Bbb {\\text{var} = 1+\\{b\\}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mtext mathvariant=\"double-struck\">var</mtext><mo mathvariant=\"double-struck\">&#x0003D;</mo><mn mathvariant=\"double-struck\">1</mn><mo mathvariant=\"double-struck\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"double-struck\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "Bbb-group",
+   "latex": "\\Bbb{AB}C",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi mathvariant=\"double-struck\">A</mi><mi mathvariant=\"double-struck\">B</mi></mrow><mi>C</mi></mrow></math>"
+  },
+  {
+   "id": "bigcirc",
+   "latex": "\\bigcirc",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x025EF;</mi></mrow></math>"
+  },
+  {
+   "id": "boldsymbol",
+   "latex": "\\boldsymbol {\\text{var} = 1+\\{b\\}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mtext>var</mtext><mo mathvariant=\"bold\">&#x0003D;</mo><mn mathvariant=\"bold\">1</mn><mo mathvariant=\"bold\">&#x0002B;</mo><mo stretchy=\"false\" mathvariant=\"bold\">&#x0007B;</mo><mi mathvariant=\"bold-italic\">b</mi><mo stretchy=\"false\" mathvariant=\"bold\">&#x0007D;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "boxed-box",
+   "latex": "\\boxed \\Box",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><menclose notation=\"box\"><mi>&#x025FB;</mi></menclose></mrow></math>"
+  },
+  {
+   "id": "breve",
+   "latex": "\\breve a \\breve{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x002D8;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x002D8;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "brace",
+   "latex": "{\\brace} + {a \\brace b}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">{</mo><mfrac linethickness=\"0\"><mrow /><mrow /></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">}</mo></mrow><mo>&#x0002B;</mo><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">{</mo><mfrac linethickness=\"0\"><mi>a</mi><mi>b</mi></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">}</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "brace-1",
+   "latex": "{\\brack} + {a \\brack b}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">[</mo><mfrac linethickness=\"0\"><mrow /><mrow /></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">]</mo></mrow><mo>&#x0002B;</mo><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">[</mo><mfrac linethickness=\"0\"><mi>a</mi><mi>b</mi></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">]</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "calligraphic-mode",
+   "latex": "{\\cal {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"script\">var</mtext><mo mathvariant=\"script\">&#x0003D;</mo><mn mathvariant=\"script\">1</mn><mo mathvariant=\"script\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"script\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "centerdot",
+   "latex": "a\\centerdot b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>a</mi><mo>&#x02B1D;</mo><mi>b</mi></mrow></math>"
+  },
+  {
+   "id": "cfrac",
+   "latex": "\\cfrac{2}{1+ \\cfrac{2}{1}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mrow><mn>2</mn></mrow></mstyle><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mrow><mn>1</mn><mo>&#x0002B;</mo><mfrac><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mrow><mn>2</mn></mrow></mstyle><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mrow><mn>1</mn></mrow></mstyle></mfrac></mrow></mstyle></mfrac></mrow></math>"
+  },
+  {
+   "id": "check",
+   "latex": "\\check a \\check{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x002C7;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x002C7;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "choose",
+   "latex": "a \\choose b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x00028;</mo><mfrac linethickness=\"0\"><mi>a</mi><mi>b</mi></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "circledS",
+   "latex": "\\circledS",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x024C8;</mi></mrow></math>"
+  },
+  {
+   "id": "color",
+   "latex": "{a\\color{red}bc}d",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>a</mi><mstyle mathcolor=\"red\"><mi>b</mi><mi>c</mi></mstyle></mrow><mi>d</mi></mrow></math>"
+  },
+  {
+   "id": "empty-color-works",
+   "latex": "\\color{}ab",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle mathcolor=\"\"><mi>a</mi><mi>b</mi></mstyle></mrow></math>"
+  },
+  {
+   "id": "binomial-coefficients",
+   "latex": "\\dbinom a b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"true\" scriptlevel=\"0\"><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x00028;</mo><mfrac linethickness=\"0\"><mi>a</mi><mi>b</mi></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">&#x00029;</mo></mstyle></mrow></math>"
+  },
+  {
+   "id": "ddot-dddot-ddddot",
+   "latex": "\\ddot a \\dddot b \\ddddot c",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x000A8;</mo></mover><mover><mi>b</mi><mo>&#x020DB;</mo></mover><mover><mi>c</mi><mo>&#x020DC;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "degree-polynomial",
+   "latex": "\\deg(f(x))",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>deg</mi><mo stretchy=\"false\">&#x00028;</mo><mi>f</mi><mo stretchy=\"false\">&#x00028;</mo><mi>x</mi><mo stretchy=\"false\">&#x00029;</mo><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "determinant",
+   "latex": "\\det(A)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">det</mo><mo stretchy=\"false\">&#x00028;</mo><mi>A</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "dimension-vector-space",
+   "latex": "\\dim(A)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>dim</mi><mo stretchy=\"false\">&#x00028;</mo><mi>A</mi><mo stretchy=\"false\">&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "dfrac",
+   "latex": "\\dfrac a b",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>a</mi><mi>b</mi></mfrac></mstyle></mrow></math>"
+  },
+  {
+   "id": "diagdown-diagup",
+   "latex": "\\diagdown \\diagup",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x02572;</mi><mi>&#x02571;</mi></mrow></math>"
+  },
+  {
+   "id": "dots",
+   "latex": "x_1, \\dots, x_n",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&#x0002C;</mo><mo>&#x02026;</mo><mo>&#x0002C;</mo><msub><mi>x</mi><mi>n</mi></msub></mrow></math>"
+  },
+  {
+   "id": "dotsb",
+   "latex": "x_1 + \\dotsb + x_n",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&#x0002B;</mo><mo>&#x022EF;</mo><mo>&#x0002B;</mo><msub><mi>x</mi><mi>n</mi></msub></mrow></math>"
+  },
+  {
+   "id": "dotsc",
+   "latex": "x_1, \\dotsc, x_n",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&#x0002C;</mo><mo>&#x02026;</mo><mo>&#x0002C;</mo><msub><mi>x</mi><mi>n</mi></msub></mrow></math>"
+  },
+  {
+   "id": "dotsi",
+   "latex": "A_1 \\dotsi A_n",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>&#x022EF;</mo><msub><mi>A</mi><mi>n</mi></msub></mrow></math>"
+  },
+  {
+   "id": "dotsm",
+   "latex": "x_1 \\dotsm x_n",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&#x022EF;</mo><msub><mi>x</mi><mi>n</mi></msub></mrow></math>"
+  },
+  {
+   "id": "dotso",
+   "latex": "A_1 \\dotso A_n",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>&#x02026;</mo><msub><mi>A</mi><mi>n</mi></msub></mrow></math>"
+  },
+  {
+   "id": "displaystyle",
+   "latex": "\\frac ab + {\\displaystyle \\frac cd + \\frac ef} + \\frac gh",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>&#x0002B;</mo><mrow><mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>c</mi><mi>d</mi></mfrac><mo>&#x0002B;</mo><mfrac><mi>e</mi><mi>f</mi></mfrac></mstyle></mrow><mo>&#x0002B;</mo><mfrac><mi>g</mi><mi>h</mi></mfrac></mrow></math>"
+  },
+  {
+   "id": "styles",
+   "latex": "\\frac ab+\\displaystyle\\frac cd+\\textstyle\\frac ef+\\scriptstyle\\frac gh+\\scriptscriptstyle\\frac ij",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>&#x0002B;</mo><mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>c</mi><mi>d</mi></mfrac><mo>&#x0002B;</mo><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mfrac><mi>e</mi><mi>f</mi></mfrac><mo>&#x0002B;</mo><mstyle displaystyle=\"false\" scriptlevel=\"1\"><mfrac><mi>g</mi><mi>h</mi></mfrac><mo>&#x0002B;</mo><mstyle displaystyle=\"false\" scriptlevel=\"2\"><mfrac><mi>i</mi><mi>j</mi></mfrac></mstyle></mstyle></mstyle></mstyle></mrow></math>"
+  },
+  {
+   "id": "displaylines",
+   "latex": "\n            \\displaylines{\n                a = a\\cr\n                \\text{if } a=b \\text{ then } b=a\\\\\n                \\text{if } a=b \\text{ and } b=c \\text{ then } a=c\n            }\n            ",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable rowspacing=\"0.5em\" columnspacing=\"1em\" displaystyle=\"true\"><mtr><mtd><mi>a</mi><mo>&#x0003D;</mo><mi>a</mi></mtd></mtr><mtr><mtd><mtext>if&#x000A0;</mtext><mi>a</mi><mo>&#x0003D;</mo><mi>b</mi><mtext>&#x000A0;then&#x000A0;</mtext><mi>b</mi><mo>&#x0003D;</mo><mi>a</mi></mtd></mtr><mtr><mtd><mtext>if&#x000A0;</mtext><mi>a</mi><mo>&#x0003D;</mo><mi>b</mi><mtext>&#x000A0;and&#x000A0;</mtext><mi>b</mi><mo>&#x0003D;</mo><mi>c</mi><mtext>&#x000A0;then&#x000A0;</mtext><mi>a</mi><mo>&#x0003D;</mo><mi>c</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "emptyset",
+   "latex": "\\emptyset",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02205;</mo></mrow></math>"
+  },
+  {
+   "id": "exponential-function",
+   "latex": "\\exp x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>exp</mi><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "fbox",
+   "latex": "\\fbox{ Hello! }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><menclose notation=\"box\"><mtext>&#x000A0;Hello!&#x000A0;</mtext></menclose></mrow></math>"
+  },
+  {
+   "id": "fraktur",
+   "latex": "{\\frak {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"fraktur\">var</mtext><mo mathvariant=\"fraktur\">&#x0003D;</mo><mn mathvariant=\"fraktur\">1</mn><mo mathvariant=\"fraktur\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"fraktur\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "greatest-common-divisor",
+   "latex": "\\gcd_{\\rm sub}^{\\rm sup}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mo movablelimits=\"true\">gcd</mo><mrow><mi mathvariant=\"normal\">s</mi><mi mathvariant=\"normal\">u</mi><mi mathvariant=\"normal\">b</mi></mrow><mrow><mi mathvariant=\"normal\">s</mi><mi mathvariant=\"normal\">u</mi><mi mathvariant=\"normal\">p</mi></mrow></munderover></mrow></math>"
+  },
+  {
+   "id": "genfrac-displaystyle",
+   "latex": "\\genfrac\\{]{1pt}{0}{a+b}{c+d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"true\" scriptlevel=\"0\"><mo minsize=\"2.047em\" maxsize=\"2.047em\">{</mo><mfrac linethickness=\"1pt\"><mrow><mi>a</mi><mo>&#x0002B;</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>&#x0002B;</mo><mi>d</mi></mrow></mfrac><mo minsize=\"2.047em\" maxsize=\"2.047em\">]</mo></mstyle></mrow></math>"
+  },
+  {
+   "id": "genfrac-textstyle",
+   "latex": "\\genfrac(|{1pt}{1}{a+b}{c+d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mo minsize=\"1.2em\" maxsize=\"1.2em\">&#x00028;</mo><mfrac linethickness=\"1pt\"><mrow><mi>a</mi><mo>&#x0002B;</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>&#x0002B;</mo><mi>d</mi></mrow></mfrac><mo minsize=\"1.2em\" maxsize=\"1.2em\">&#x0007C;</mo></mstyle></mrow></math>"
+  },
+  {
+   "id": "genfrac-scriptstyle",
+   "latex": "\\genfrac(.{1pt}{2}{a+b}{c+d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"1\"><mo minsize=\"1.2em\" maxsize=\"1.2em\">&#x00028;</mo><mfrac linethickness=\"1pt\"><mrow><mi>a</mi><mo>&#x0002B;</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>&#x0002B;</mo><mi>d</mi></mrow></mfrac></mstyle></mrow></math>"
+  },
+  {
+   "id": "genfrac-scriptscriptstyle",
+   "latex": "\\genfrac\\{\\}{1pt}{3}{a+b}{c+d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"2\"><mo minsize=\"1.2em\" maxsize=\"1.2em\">{</mo><mfrac linethickness=\"1pt\"><mrow><mi>a</mi><mo>&#x0002B;</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>&#x0002B;</mo><mi>d</mi></mrow></mfrac><mo minsize=\"1.2em\" maxsize=\"1.2em\">}</mo></mstyle></mrow></math>"
+  },
+  {
+   "id": "gggtr",
+   "latex": "\\gggtr",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x022D9;</mo></mrow></math>"
+  },
+  {
+   "id": "gvertneqq",
+   "latex": "\\gvertneqq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02269;</mo></mrow></math>"
+  },
+  {
+   "id": "gt",
+   "latex": "\\gt",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0003E;</mo></mrow></math>"
+  },
+  {
+   "id": "grave",
+   "latex": "\\grave a \\grave{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x00060;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x00060;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "hat",
+   "latex": "\\hat a \\hat{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover accent=\"true\"><mi>a</mi><mo>&#x0005E;</mo></mover><mover accent=\"true\"><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x0005E;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "hom",
+   "latex": "\\hom",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>hom</mi></mrow></math>"
+  },
+  {
+   "id": "href",
+   "latex": "\\href{https://github.com/roniemartinez/latex2mathml}{\\text{latex2mathml}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow href=\"https://github.com/roniemartinez/latex2mathml\"><mrow><mtext>latex2mathml</mtext></mrow></mrow></mrow></math>"
+  },
+  {
+   "id": "huge",
+   "latex": "[{[\\Huge[\\huge[[}[",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">[</mo><mrow><mo stretchy=\"false\">[</mo><mstyle mathsize=\"2.49em\"><mo stretchy=\"false\">[</mo><mstyle mathsize=\"2.07em\"><mo stretchy=\"false\">[</mo><mo stretchy=\"false\">[</mo></mstyle></mstyle></mrow><mo stretchy=\"false\">[</mo></mrow></math>"
+  },
+  {
+   "id": "sqrt-with-multiple-root-nodes",
+   "latex": "\\sqrt[abc]{123}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mroot><mrow><mn>123</mn></mrow><mrow><mi>a</mi><mi>b</mi><mi>c</mi></mrow></mroot></mrow></math>"
+  },
+  {
+   "id": "hphantom",
+   "latex": "\\begin{array}{l} \\text{Side Angle Side}\\\\ \\text{S}\\hphantom{\\text{ide }}\\text{A}\\hphantom{\\text{ngle }}\\text{S} \\end{array}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd columnalign=\"left\"><mtext>Side&#x000A0;Angle&#x000A0;Side</mtext></mtd></mtr><mtr><mtd columnalign=\"left\"><mtext>S</mtext><mpadded height=\"0\" depth=\"0\"><mphantom><mrow><mtext>ide&#x000A0;</mtext></mrow></mphantom></mpadded><mtext>A</mtext><mpadded height=\"0\" depth=\"0\"><mphantom><mrow><mtext>ngle&#x000A0;</mtext></mrow></mphantom></mpadded><mtext>S</mtext></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "idotsint",
+   "latex": "\\idotsint",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo>&#x0222B;</mo><mo>&#x022EF;</mo><mo>&#x0222B;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "intop",
+   "latex": "\\intop",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">&#x0222B;</mo></mrow></math>"
+  },
+  {
+   "id": "injlim",
+   "latex": "\\injlim",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">inj&#x02006;lim</mo></mrow></math>"
+  },
+  {
+   "id": "ker",
+   "latex": "\\ker",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>ker</mi></mrow></math>"
+  },
+  {
+   "id": "large",
+   "latex": "[{[\\LARGE[\\Large[\\large[[}[",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">[</mo><mrow><mo stretchy=\"false\">[</mo><mstyle mathsize=\"1.73em\"><mo stretchy=\"false\">[</mo><mstyle mathsize=\"1.44em\"><mo stretchy=\"false\">[</mo><mstyle mathsize=\"1.2em\"><mo stretchy=\"false\">[</mo><mo stretchy=\"false\">[</mo></mstyle></mstyle></mstyle></mrow><mo stretchy=\"false\">[</mo></mrow></math>"
+  },
+  {
+   "id": "normalsize-scriptsize",
+   "latex": "[{[\\normalsize[\\scriptsize[[}[",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">[</mo><mrow><mo stretchy=\"false\">[</mo><mstyle mathsize=\"1em\"><mo stretchy=\"false\">[</mo><mstyle mathsize=\"0.7em\"><mo stretchy=\"false\">[</mo><mo stretchy=\"false\">[</mo></mstyle></mstyle></mrow><mo stretchy=\"false\">[</mo></mrow></math>"
+  },
+  {
+   "id": "mathbb",
+   "latex": "\\mathbb{AB}C",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi mathvariant=\"double-struck\">A</mi><mi mathvariant=\"double-struck\">B</mi></mrow><mi>C</mi></mrow></math>"
+  },
+  {
+   "id": "mathbf",
+   "latex": "\\mathbf {\\text{var} = 1+\\{b\\}}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mtext mathvariant=\"bold\">var</mtext><mo mathvariant=\"bold\">&#x0003D;</mo><mn mathvariant=\"bold\">1</mn><mo mathvariant=\"bold\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"bold\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "mathcal",
+   "latex": "{\\mathcal {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"script\">var</mtext><mo mathvariant=\"script\">&#x0003D;</mo><mn mathvariant=\"script\">1</mn><mo mathvariant=\"script\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"script\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "mathfrak",
+   "latex": "{\\mathfrak {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"fraktur\">var</mtext><mo mathvariant=\"fraktur\">&#x0003D;</mo><mn mathvariant=\"fraktur\">1</mn><mo mathvariant=\"fraktur\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"fraktur\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "mathit",
+   "latex": "{\\mathit {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"italic\">var</mtext><mo mathvariant=\"italic\">&#x0003D;</mo><mn mathvariant=\"italic\">1</mn><mo mathvariant=\"italic\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"italic\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "mathrm",
+   "latex": "{\\mathrm {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext>var</mtext><mo>&#x0003D;</mo><mn>1</mn><mo>&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"normal\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "mathscr",
+   "latex": "{\\mathscr {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"script\">var</mtext><mo mathvariant=\"script\">&#x0003D;</mo><mn mathvariant=\"script\">1</mn><mo mathvariant=\"script\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"script\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "mathsf",
+   "latex": "{\\mathsf {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext>var</mtext><mo>&#x0003D;</mo><mn>1</mn><mo>&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"sans-serif\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "mathtt",
+   "latex": "{\\mathtt {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"monospace\">var</mtext><mo mathvariant=\"monospace\">&#x0003D;</mo><mn mathvariant=\"monospace\">1</mn><mo mathvariant=\"monospace\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"monospace\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "math-commands-that-currently-does-nothing",
+   "latex": "\\mathop{a}\\mathord{b}\\mathpunct{c}\\mathbin{d}\\mathrel{e}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo><mrow><mi>a</mi></mrow></mo><mi><mrow><mi>b</mi></mrow></mi><mo separator=\"true\" lspace=\"0em\" rspace=\"0.17em\"><mrow><mi>c</mi></mrow></mo><mo lspace=\"0.22em\" rspace=\"0.22em\"><mrow><mi>d</mi></mrow></mo><mo><mrow><mi>e</mi></mrow></mo></mrow></math>"
+  },
+  {
+   "id": "hbox",
+   "latex": "\\hbox{This is a sentence.}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mtext>This&#x000A0;is&#x000A0;a&#x000A0;sentence.</mtext></mstyle></mrow></math>"
+  },
+  {
+   "id": "hbox-with-math-mode",
+   "latex": "\\hbox{left $x > 0$ center \\$x > 0\\$ right}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mtext>left&#x000A0;</mtext><mrow><mi>x</mi><mo>&#x0003E;</mo><mn>0</mn></mrow><mtext>&#x000A0;center&#x000A0;\\$x&#x000A0;>&#x000A0;0\\$&#x000A0;right</mtext></mstyle></mrow></math>"
+  },
+  {
+   "id": "hbox-with-backslash-in-text",
+   "latex": "\\hbox{\\alpha $\\alpha$}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mtext>\\alpha&#x000A0;</mtext><mrow><mi>&#x003B1;</mi></mrow></mstyle></mrow></math>"
+  },
+  {
+   "id": "hfil",
+   "latex": "\\begin{matrix} xxxxxx & xxxxxx & xxxxxx \\cr ab & \\hfil ab & ab\\hfil\\cr \\end{matrix}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable><mtr><mtd><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi></mtd><mtd><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi></mtd><mtd><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi><mi>x</mi></mtd></mtr><mtr><mtd><mi>a</mi><mi>b</mi></mtd><mtd columnalign=\"right\"><mi>a</mi><mi>b</mi></mtd><mtd columnalign=\"left\"><mi>a</mi><mi>b</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "ldotp",
+   "latex": "\\ldotp",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0002E;</mo></mrow></math>"
+  },
+  {
+   "id": "lg",
+   "latex": "\\lg",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>lg</mi></mrow></math>"
+  },
+  {
+   "id": "liminf",
+   "latex": "\\liminf",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">lim&#x02006;inf</mo></mrow></math>"
+  },
+  {
+   "id": "limsup",
+   "latex": "\\limsup",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">lim&#x02006;sup</mo></mrow></math>"
+  },
+  {
+   "id": "llless",
+   "latex": "\\llless",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x022D8;</mo></mrow></math>"
+  },
+  {
+   "id": "lt",
+   "latex": "\\lt",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0003C;</mo></mrow></math>"
+  },
+  {
+   "id": "lvert",
+   "latex": "\\lvert",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0007C;</mo></mrow></math>"
+  },
+  {
+   "id": "lVert-double",
+   "latex": "\\lVert",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02016;</mo></mrow></math>"
+  },
+  {
+   "id": "lvertneqq",
+   "latex": "\\lvertneqq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02268;</mo></mrow></math>"
+  },
+  {
+   "id": "ngeqq",
+   "latex": "\\ngeqq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02271;</mo></mrow></math>"
+  },
+  {
+   "id": "nshortmid",
+   "latex": "\\nshortmid",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02224;</mo></mrow></math>"
+  },
+  {
+   "id": "nshortparallel",
+   "latex": "\\nshortparallel",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02226;</mo></mrow></math>"
+  },
+  {
+   "id": "nsubseteqq",
+   "latex": "\\nsubseteqq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02288;</mo></mrow></math>"
+  },
+  {
+   "id": "omicron",
+   "latex": "\\omicron",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x003BF;</mo></mrow></math>"
+  },
+  {
+   "id": "Pr",
+   "latex": "\\Pr",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">Pr</mo></mrow></math>"
+  },
+  {
+   "id": "projlim",
+   "latex": "\\projlim",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">proj&#x02006;lim</mo></mrow></math>"
+  },
+  {
+   "id": "rvert",
+   "latex": "\\rvert",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0007C;</mo></mrow></math>"
+  },
+  {
+   "id": "rVert-double",
+   "latex": "\\rVert",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02016;</mo></mrow></math>"
+  },
+  {
+   "id": "S",
+   "latex": "\\S",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x000A7;</mo></mrow></math>"
+  },
+  {
+   "id": "shortmid",
+   "latex": "\\shortmid",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02223;</mo></mrow></math>"
+  },
+  {
+   "id": "smallfrown",
+   "latex": "\\smallfrown",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02322;</mo></mrow></math>"
+  },
+  {
+   "id": "smallint",
+   "latex": "\\smallint",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo largeop=\"false\">&#x0222B;</mo></mrow></math>"
+  },
+  {
+   "id": "smallsmile",
+   "latex": "\\smallsmile",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02323;</mo></mrow></math>"
+  },
+  {
+   "id": "surd",
+   "latex": "\\surd",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">&#x0221A;</mo></mrow></math>"
+  },
+  {
+   "id": "thicksim",
+   "latex": "\\thicksim",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0223C;</mo></mrow></math>"
+  },
+  {
+   "id": "thickapprox",
+   "latex": "\\thickapprox",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02248;</mo></mrow></math>"
+  },
+  {
+   "id": "varsubsetneqq",
+   "latex": "\\varsubsetneqq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02ACB;</mo></mrow></math>"
+  },
+  {
+   "id": "varsupsetneq",
+   "latex": "\\varsupsetneq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x0228B;</mo></mrow></math>"
+  },
+  {
+   "id": "varsupsetneqq",
+   "latex": "\\varsupsetneqq",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02ACC;</mo></mrow></math>"
+  },
+  {
+   "id": "small-tiny",
+   "latex": "[{[\\small[\\tiny[\\Tiny[[}[",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"false\">[</mo><mrow><mo stretchy=\"false\">[</mo><mstyle mathsize=\"0.85em\"><mo stretchy=\"false\">[</mo><mstyle mathsize=\"0.5em\"><mo stretchy=\"false\">[</mo><mstyle mathsize=\"0.6em\"><mo stretchy=\"false\">[</mo><mo stretchy=\"false\">[</mo></mstyle></mstyle></mstyle></mrow><mo stretchy=\"false\">[</mo></mrow></math>"
+  },
+  {
+   "id": "mbox",
+   "latex": "\\mbox{This is a sentence.}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mtext>This&#x000A0;is&#x000A0;a&#x000A0;sentence.</mtext></mstyle></mrow></math>"
+  },
+  {
+   "id": "style",
+   "latex": "\\frac{\\style{color:red}{x+1}}{\\style{color:green}y+2}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mrow><mrow style=\"color:red\"><mi>x</mi><mo>&#x0002B;</mo><mn>1</mn></mrow></mrow><mrow><mi style=\"color:green\">y</mi><mo>&#x0002B;</mo><mn>2</mn></mrow></mfrac></mrow></math>"
+  },
+  {
+   "id": "mathring",
+   "latex": "\\mathring a \\mathring{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x002DA;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x002DA;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "overleftarrow",
+   "latex": "\\overleftarrow a \\overleftarrow{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x02190;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x02190;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "overleftrightarrow",
+   "latex": "\\overleftrightarrow a \\overleftrightarrow{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x02194;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x02194;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "overline",
+   "latex": "\\overline a \\overline{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo accent=\"true\">&#x02015;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo accent=\"true\">&#x02015;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "overparen",
+   "latex": "\\overparen a \\overparen{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x023DC;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x023DC;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "overrightarrow",
+   "latex": "\\overrightarrow a \\overrightarrow{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x02192;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x02192;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "tilde-1",
+   "latex": "\\tilde a \\tilde{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo stretchy=\"false\">&#x0007E;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo stretchy=\"false\">&#x0007E;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "underleftarrow",
+   "latex": "\\underleftarrow a \\underleftarrow{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mi>a</mi><mo>&#x02190;</mo></munder><munder><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x02190;</mo></munder></mrow></math>"
+  },
+  {
+   "id": "underrightarrow",
+   "latex": "\\underrightarrow a \\underrightarrow{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mi>a</mi><mo>&#x02192;</mo></munder><munder><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x02192;</mo></munder></mrow></math>"
+  },
+  {
+   "id": "underleftrightarrow",
+   "latex": "\\underleftrightarrow a \\underleftrightarrow{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mi>a</mi><mo>&#x02194;</mo></munder><munder><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x02194;</mo></munder></mrow></math>"
+  },
+  {
+   "id": "underline",
+   "latex": "\\underline a \\underline{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mi>a</mi><mo accent=\"true\">&#x02015;</mo></munder><munder><mrow><mi>b</mi><mi>c</mi></mrow><mo accent=\"true\">&#x02015;</mo></munder></mrow></math>"
+  },
+  {
+   "id": "underparen",
+   "latex": "\\underparen a \\underparen{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mi>a</mi><mo>&#x023DD;</mo></munder><munder><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x023DD;</mo></munder></mrow></math>"
+  },
+  {
+   "id": "widehat",
+   "latex": "\\widehat a \\widehat{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x0005E;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x0005E;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "widetilde",
+   "latex": "\\widetilde a \\widetilde{bc}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mi>a</mi><mo>&#x0007E;</mo></mover><mover><mrow><mi>b</mi><mi>c</mi></mrow><mo>&#x0007E;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "phantom",
+   "latex": "\\phantom a",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mphantom><mi>a</mi></mphantom></mrow></math>"
+  },
+  {
+   "id": "vphantom",
+   "latex": "\\vphantom a",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded width=\"0\"><mphantom><mi>a</mi></mphantom></mpadded></mrow></math>"
+  },
+  {
+   "id": "sideset",
+   "latex": "\\sideset{_1^2}{_3^4}\\sum",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><msubsup><mpadded width=\"0\"><mphantom><mo movablelimits=\"false\">&#x02211;</mo></mphantom></mpadded><mn>1</mn><mn>2</mn></msubsup><mstyle scriptlevel=\"0\"><mspace width=\"-0.167em\" /></mstyle><msubsup><mo movablelimits=\"false\">&#x02211;</mo><mn>3</mn><mn>4</mn></msubsup></mrow></mrow></math>"
+  },
+  {
+   "id": "307-a",
+   "latex": "\\sideset{_1^2}{_3^4}{\\sum}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><msubsup><mpadded width=\"0\"><mphantom><mrow movablelimits=\"false\"><mo>&#x02211;</mo></mrow></mphantom></mpadded><mn>1</mn><mn>2</mn></msubsup><mstyle scriptlevel=\"0\"><mspace width=\"-0.167em\" /></mstyle><msubsup><mrow movablelimits=\"false\"><mo>&#x02211;</mo></mrow><mn>3</mn><mn>4</mn></msubsup></mrow></mrow></math>"
+  },
+  {
+   "id": "307-b",
+   "latex": "\\sideset{^{°}}{}{C}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><msup><mpadded width=\"0\"><mphantom><mrow movablelimits=\"false\"><mi>C</mi></mrow></mphantom></mpadded><mrow><mi>°</mi></mrow></msup><mstyle scriptlevel=\"0\"><mspace width=\"-0.167em\" /></mstyle><mrow><mrow movablelimits=\"false\"><mi>C</mi></mrow></mrow></mrow></mrow></math>"
+  },
+  {
+   "id": "tbinom",
+   "latex": "\\tbinom{2}{3}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mo minsize=\"1.2em\" maxsize=\"1.2em\">&#x00028;</mo><mfrac linethickness=\"0\"><mrow><mn>2</mn></mrow><mrow><mn>3</mn></mrow></mfrac><mo minsize=\"1.2em\" maxsize=\"1.2em\">&#x00029;</mo></mstyle></mrow></math>"
+  },
+  {
+   "id": "tfrac",
+   "latex": "\\tfrac{1}{2}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac></mstyle></mrow></math>"
+  },
+  {
+   "id": "mit",
+   "latex": "{\\mit {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"italic\">var</mtext><mo mathvariant=\"italic\">&#x0003D;</mo><mn mathvariant=\"italic\">1</mn><mo mathvariant=\"italic\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi>b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "oldstyle",
+   "latex": "{\\oldstyle {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"normal\">var</mtext><mo mathvariant=\"normal\">&#x0003D;</mo><mn mathvariant=\"normal\">1</mn><mo mathvariant=\"normal\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"normal\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "scr",
+   "latex": "{\\scr {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"script\">var</mtext><mo mathvariant=\"script\">&#x0003D;</mo><mn mathvariant=\"script\">1</mn><mo mathvariant=\"script\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"script\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "tt",
+   "latex": "{\\tt {\\text{var} = 1+\\{b\\}}} + B",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mrow><mtext mathvariant=\"monospace\">var</mtext><mo mathvariant=\"monospace\">&#x0003D;</mo><mn mathvariant=\"monospace\">1</mn><mo mathvariant=\"monospace\">&#x0002B;</mo><mo stretchy=\"false\">&#x0007B;</mo><mi mathvariant=\"monospace\">b</mi><mo stretchy=\"false\">&#x0007D;</mo></mrow></mrow><mo>&#x0002B;</mo><mi>B</mi></mrow></math>"
+  },
+  {
+   "id": "textbf",
+   "latex": "\\textbf{ Hello~World }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext mathvariant=\"bold\">&#x000A0;Hello~World&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "textit",
+   "latex": "\\textit{ Hello~World }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext mathvariant=\"italic\">&#x000A0;Hello~World&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "textrm",
+   "latex": "\\textrm{ Hello~World }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext>&#x000A0;Hello~World&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "textsf",
+   "latex": "\\textsf{ Hello~World }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext mathvariant=\"sans-serif\">&#x000A0;Hello~World&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "texttt",
+   "latex": "\\texttt{ Hello~World }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext mathvariant=\"monospace\">&#x000A0;Hello~World&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "LaTeX",
+   "latex": "\\LaTeX",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>L</mi><mspace width=\"-.325em\" /><mpadded height=\"+.21ex\" depth=\"-.21ex\" voffset=\"+.21ex\"><mstyle displaystyle=\"false\" scriptlevel=\"1\"><mrow><mi>A</mi></mrow></mstyle></mpadded><mspace width=\"-.17em\" /><mi>T</mi><mspace width=\"-.14em\" /><mpadded height=\"-.5ex\" depth=\"+.5ex\" voffset=\"-.5ex\"><mrow><mi>E</mi></mrow></mpadded><mspace width=\"-.115em\" /><mi>X</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "LaTeX-with-style",
+   "latex": "\\Bbb \\LaTeX",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi mathvariant=\"double-struck\">L</mi><mspace width=\"-.325em\" /><mpadded height=\"+.21ex\" depth=\"-.21ex\" voffset=\"+.21ex\"><mstyle displaystyle=\"false\" scriptlevel=\"1\"><mrow><mi mathvariant=\"double-struck\">A</mi></mrow></mstyle></mpadded><mspace width=\"-.17em\" /><mi mathvariant=\"double-struck\">T</mi><mspace width=\"-.14em\" /><mpadded height=\"-.5ex\" depth=\"+.5ex\" voffset=\"-.5ex\"><mrow><mi mathvariant=\"double-struck\">E</mi></mrow></mpadded><mspace width=\"-.115em\" /><mi mathvariant=\"double-struck\">X</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "TeX",
+   "latex": "\\TeX",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>T</mi><mspace width=\"-.14em\" /><mpadded height=\"-.5ex\" depth=\"+.5ex\" voffset=\"-.5ex\"><mrow><mi>E</mi></mrow></mpadded><mspace width=\"-.115em\" /><mi>X</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "TeX-with-style",
+   "latex": "\\rm \\TeX",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi mathvariant=\"normal\">T</mi><mspace width=\"-.14em\" /><mpadded height=\"-.5ex\" depth=\"+.5ex\" voffset=\"-.5ex\"><mrow><mi mathvariant=\"normal\">E</mi></mrow></mpadded><mspace width=\"-.115em\" /><mi mathvariant=\"normal\">X</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "skew",
+   "latex": "\\skew7\\hat A",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mover accent=\"true\"><mrow><mi>A</mi><mspace width=\"0.389em\" /></mrow><mo>&#x0005E;</mo></mover></mrow><mspace width=\"-0.389em\" /></mrow></math>"
+  },
+  {
+   "id": "skew-with-braces",
+   "latex": "\\skew{8}\\tilde M",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mover><mrow><mi>M</mi><mspace width=\"0.444em\" /></mrow><mo stretchy=\"false\">&#x0007E;</mo></mover></mrow><mspace width=\"-0.444em\" /></mrow></math>"
+  },
+  {
+   "id": "mod",
+   "latex": "\\mod 5",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mspace width=\"1em\" /><mi>mod</mi><mspace width=\"0.333em\" /><mn>5</mn></mrow></math>"
+  },
+  {
+   "id": "pmod",
+   "latex": "\\pmod 5",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mspace width=\"1em\" /><mo>&#x00028;</mo><mi>mod</mi><mspace width=\"0.333em\" /><mn>5</mn><mo>&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "middle",
+   "latex": "\\left\\{\\middle|\\right\\}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"true\" fence=\"true\" form=\"prefix\">&#x0007B;</mo><mo stretchy=\"true\" fence=\"true\" lspace=\"0.05em\" rspace=\"0.05em\">&#x0007C;</mo><mo stretchy=\"true\" fence=\"true\" form=\"postfix\">&#x0007D;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "bmod",
+   "latex": "9 \\bmod2",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>9</mn><mo>mod</mo><mn>2</mn></mrow></math>"
+  },
+  {
+   "id": "overbrace-a",
+   "latex": "\\overbrace3",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mn>3</mn><mo>&#x23DE;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "overbrace-b",
+   "latex": "\\overbrace3^a",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mover><mn>3</mn><mo>&#x23DE;</mo></mover><mi>a</mi></mover></mrow></math>"
+  },
+  {
+   "id": "overbrace-c",
+   "latex": "\\overbrace3^a_x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mover><mn>3</mn><mo>&#x23DE;</mo></mover><mi>x</mi><mi>a</mi></munderover></mrow></math>"
+  },
+  {
+   "id": "underbrace-a",
+   "latex": "\\underbrace3",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><mn>3</mn><mo>&#x23DF;</mo></munder></mrow></math>"
+  },
+  {
+   "id": "underbrace-b",
+   "latex": "\\underbrace3_a",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munder><munder><mn>3</mn><mo>&#x23DF;</mo></munder><mi>a</mi></munder></mrow></math>"
+  },
+  {
+   "id": "underbrace-c",
+   "latex": "\\underbrace3_a^x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><munder><mn>3</mn><mo>&#x23DF;</mo></munder><mi>a</mi><mi>x</mi></munderover></mrow></math>"
+  },
+  {
+   "id": "xleftarrow",
+   "latex": "\\xleftarrow x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mstyle scriptlevel=\"0\"><mo>&#x2190;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mi>x</mi><mspace depth=\".25em\" /></mpadded></mover></mrow></math>"
+  },
+  {
+   "id": "xleftarrow-with-argument",
+   "latex": "\\xleftarrow[y] x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mstyle scriptlevel=\"0\"><mo>&#x2190;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mrow><mi>y</mi></mrow><mspace depth=\".25em\" /></mpadded><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mi>x</mi><mspace depth=\".25em\" /></mpadded></munderover></mrow></math>"
+  },
+  {
+   "id": "xrightarrow",
+   "latex": "\\xrightarrow x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mstyle scriptlevel=\"0\"><mo>&#x2192;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mi>x</mi><mspace depth=\".25em\" /></mpadded></mover></mrow></math>"
+  },
+  {
+   "id": "xrightarrow-with-argument",
+   "latex": "\\xrightarrow[y] x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mstyle scriptlevel=\"0\"><mo>&#x2192;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mrow><mi>y</mi></mrow><mspace depth=\".25em\" /></mpadded><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mi>x</mi><mspace depth=\".25em\" /></mpadded></munderover></mrow></math>"
+  },
+  {
+   "id": "bigl-smallmatrix-bigr",
+   "latex": "\\bigl(\\begin{smallmatrix} 1 & 2 & 3 \\\\ 4 & 5 & 6 \\\\ \\end{smallmatrix}\\bigr)",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo stretchy=\"true\" fence=\"true\" minsize=\"1.2em\" maxsize=\"1.2em\">(</mo><mstyle scriptlevel=\"1\"><mtable rowspacing=\"0.1em\" columnspacing=\"0.2778em\"><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd><mtd><mn>3</mn></mtd></mtr><mtr><mtd><mn>4</mn></mtd><mtd><mn>5</mn></mtd><mtd><mn>6</mn></mtd></mtr></mtable></mstyle><mo stretchy=\"true\" fence=\"true\" minsize=\"1.2em\" maxsize=\"1.2em\">)</mo></mrow></math>"
+  },
+  {
+   "id": "not",
+   "latex": "\\not\\in\\not a\\not\\operatorname{R}\\not",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo>&#x02209;</mo><mpadded width=\"0\"><mtext>&#x029F8;</mtext></mpadded><mi>a</mi><mpadded width=\"0\"><mtext>&#x029F8;</mtext></mpadded><mo>R</mo><mpadded width=\"0\"><mtext>&#x029F8;</mtext></mpadded></mrow></math>"
+  },
+  {
+   "id": "split",
+   "latex": "\\begin{split}  x &= y \\\\  &=z  \\end{split}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable displaystyle=\"true\" columnspacing=\"0em\" rowspacing=\"3pt\"><mtr><mtd columnalign=\"right\"><mi>x</mi></mtd><mtd columnalign=\"left\"><mi /><mo>&#x0003D;</mo><mi>y</mi></mtd></mtr><mtr><mtd columnalign=\"right\" /><mtd columnalign=\"left\"><mi /><mo>&#x0003D;</mo><mi>z</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "issue-498-sum",
+   "latex": "\\sum_{0}^{\\pi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mo>&#x02211;</mo><mrow><mn>0</mn></mrow><mrow><mi>&#x003C0;</mi></mrow></munderover></mrow></math>"
+  },
+  {
+   "id": "issue-498-prod",
+   "latex": "\\prod_{0}^{\\pi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mo>&#x0220F;</mo><mrow><mn>0</mn></mrow><mrow><mi>&#x003C0;</mi></mrow></munderover></mrow></math>"
+  },
+  {
+   "id": "arctg",
+   "latex": "\\arctg x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>arctg</mi><mi>x</mi></mrow></math>"
+  },
+  {
+   "id": "argmax",
+   "latex": "\\argmax_{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mo movablelimits=\"true\">arg&#x02009;max</mo><mrow><mi>x</mi></mrow></msub></mrow></math>"
+  },
+  {
+   "id": "varinjlim",
+   "latex": "\\varinjlim",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo movablelimits=\"true\">inj&#x02006;lim</mo></mrow></math>"
+  },
+  {
+   "id": "nolimits",
+   "latex": "\\sum\\nolimits_{i=0}^{n}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msubsup><mo>&#x02211;</mo><mrow><mi>i</mi><mo>&#x0003D;</mo><mn>0</mn></mrow><mrow><mi>n</mi></mrow></msubsup></mrow></math>"
+  },
+  {
+   "id": "bold",
+   "latex": "\\bold{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi mathvariant=\"bold\">x</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "bm",
+   "latex": "\\bm{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi mathvariant=\"bold-italic\">x</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "mathsfit",
+   "latex": "\\mathsfit{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x1D639;</mi></mrow></math>"
+  },
+  {
+   "id": "emph",
+   "latex": "\\emph{ Hello }",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext mathvariant=\"italic\">&#x000A0;Hello&#x000A0;</mtext></mrow></math>"
+  },
+  {
+   "id": "footnotesize",
+   "latex": "\\footnotesize x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle mathsize=\"0.85em\"><mi>x</mi></mstyle></mrow></math>"
+  },
+  {
+   "id": "thickspace",
+   "latex": "\\thickspace",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mspace width=\"thickmathspace\" /></mrow></math>"
+  },
+  {
+   "id": "stackrel",
+   "latex": "\\stackrel{f}{\\to}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mrow><mo>&#x02192;</mo></mrow><mrow><mi>f</mi></mrow></mover></mrow></math>"
+  },
+  {
+   "id": "degree",
+   "latex": "90\\degree",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mn>90</mn><mi>&#x000B0;</mi></mrow></math>"
+  },
+  {
+   "id": "cancel",
+   "latex": "\\cancel{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><menclose notation=\"updiagonalstrike\"><mrow><mi>x</mi></mrow></menclose></mrow></math>"
+  },
+  {
+   "id": "llap",
+   "latex": "\\llap{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded lspace=\"-1width\" width=\"0px\"><mtext>x</mtext></mpadded></mrow></math>"
+  },
+  {
+   "id": "mathllap",
+   "latex": "\\mathllap{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded lspace=\"-1width\" width=\"0px\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "overbracket",
+   "latex": "\\overbracket{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mrow><mi>x</mi></mrow><mo stretchy=\"true\">&#x23B4;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "widecheck",
+   "latex": "\\widecheck{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mrow><mi>x</mi></mrow><mo stretchy=\"true\">&#x002C7;</mo></mover></mrow></math>"
+  },
+  {
+   "id": "xLeftarrow-double",
+   "latex": "\\xLeftarrow[y] x",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><munderover><mstyle scriptlevel=\"0\"><mo>&#x21D0;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mrow><mi>y</mi></mrow><mspace depth=\".25em\" /></mpadded><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mi>x</mi><mspace depth=\".25em\" /></mpadded></munderover></mrow></math>"
+  },
+  {
+   "id": "xleftrightarrow",
+   "latex": "\\xleftrightarrow{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mstyle scriptlevel=\"0\"><mo>&#x2194;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mrow><mi>x</mi></mrow><mspace depth=\".25em\" /></mpadded></mover></mrow></math>"
+  },
+  {
+   "id": "xhookleftarrow",
+   "latex": "\\xhookleftarrow{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mover><mstyle scriptlevel=\"0\"><mo>&#x21A9;</mo></mstyle><mpadded width=\"+0.833em\" lspace=\"0.556em\" voffset=\"-.2em\" height=\"-.2em\"><mrow><mi>x</mi></mrow><mspace depth=\".25em\" /></mpadded></mover></mrow></math>"
+  },
+  {
+   "id": "operatornamewithlimits",
+   "latex": "\\operatornamewithlimits{lim}_{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mo movablelimits=\"true\">lim</mo><mrow><mi>x</mi></mrow></msub></mrow></math>"
+  },
+  {
+   "id": "pod",
+   "latex": "\\pod{a}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mspace width=\"1em\" /><mo>&#x00028;</mo><mi /><mrow><mi>a</mi></mrow><mo>&#x00029;</mo></mrow></math>"
+  },
+  {
+   "id": "textcolor",
+   "latex": "\\textcolor{red}{x+y}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mstyle mathcolor=\"red\"><mrow><mi>x</mi><mo>&#x0002B;</mo><mi>y</mi></mrow></mstyle></mrow></math>"
+  },
+  {
+   "id": "colorbox",
+   "latex": "\\colorbox{yellow}{x+y}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded mathbackground=\"yellow\"><mtext>x+y</mtext></mpadded></mrow></math>"
+  },
+  {
+   "id": "fcolorbox",
+   "latex": "\\fcolorbox{red}{yellow}{x+y}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded mathbackground=\"yellow\" border-color=\"red\"><mtext>x+y</mtext></mpadded></mrow></math>"
+  },
+  {
+   "id": "smash",
+   "latex": "\\smash{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded height=\"0px\" depth=\"0px\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "smash-bottom",
+   "latex": "\\smash[b]{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded depth=\"0px\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "rule",
+   "latex": "\\rule{1em}{2em}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mspace mathbackground=\"black\" width=\"1em\" height=\"2em\" /></mrow></math>"
+  },
+  {
+   "id": "bra",
+   "latex": "\\bra{\\psi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"false\">&#x27E8;</mo><mrow><mi>&#x003C8;</mi></mrow><mo>&#x2223;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "ket",
+   "latex": "\\ket{\\psi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo>&#x2223;</mo><mrow><mi>&#x003C8;</mi></mrow><mo stretchy=\"false\">&#x27E9;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "braket",
+   "latex": "\\braket{\\phi|\\psi}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mo stretchy=\"false\">&#x27E8;</mo><mrow><mi>&#x003D5;</mi><mo stretchy=\"false\">&#x0007C;</mo><mi>&#x003C8;</mi></mrow><mo stretchy=\"false\">&#x27E9;</mo></mrow></mrow></math>"
+  },
+  {
+   "id": "mathstrut",
+   "latex": "\\mathstrut",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded width=\"0px\"><mphantom><mo stretchy=\"false\">&#x00028;</mo></mphantom></mpadded></mrow></math>"
+  },
+  {
+   "id": "operatorname-star",
+   "latex": "\\operatorname*{argmax}_{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msub><mo movablelimits=\"true\">argmax</mo><mrow><mi>x</mi></mrow></msub></mrow></math>"
+  },
+  {
+   "id": "vcenter",
+   "latex": "\\vcenter{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "mathbin",
+   "latex": "\\mathbin{+}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo lspace=\"0.22em\" rspace=\"0.22em\"><mrow><mo>&#x0002B;</mo></mrow></mo></mrow></math>"
+  },
+  {
+   "id": "mathop",
+   "latex": "\\mathop{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo><mrow><mi>x</mi></mrow></mo></mrow></math>"
+  },
+  {
+   "id": "mathord",
+   "latex": "\\mathord{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi><mrow><mi>x</mi></mrow></mi></mrow></math>"
+  },
+  {
+   "id": "mathrel",
+   "latex": "\\mathrel{=}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mo><mrow><mo>&#x0003D;</mo></mrow></mo></mrow></math>"
+  },
+  {
+   "id": "unicode",
+   "latex": "\\unicode{x263A}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>&#x263A;</mi></mrow></math>"
+  },
+  {
+   "id": "verb",
+   "latex": "\\verb|hello world|",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtext mathvariant=\"monospace\">hello&#x000A0;world</mtext></mrow></math>"
+  },
+  {
+   "id": "tag",
+   "latex": "x^2 \\tag{1}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mtext>(1)</mtext></mrow></math>"
+  },
+  {
+   "id": "tag-star",
+   "latex": "x^2 \\tag*{A}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mtext>A</mtext></mrow></math>"
+  },
+  {
+   "id": "class",
+   "latex": "\\class{my-class}{x+y}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow class=\"my-class\"><mi>x</mi><mo>&#x0002B;</mo><mi>y</mi></mrow></mrow></math>"
+  },
+  {
+   "id": "shoveleft",
+   "latex": "\\shoveleft{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded lspace=\"0\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "raise",
+   "latex": "\\raise{3pt}{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded voffset=\"3pt\" height=\"+3pt\" depth=\"-3pt\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "lower",
+   "latex": "\\lower{3pt}{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded voffset=\"-3pt\" height=\"-3pt\" depth=\"+3pt\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "moveleft",
+   "latex": "\\moveleft{5pt}{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded lspace=\"-5pt\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "moveright",
+   "latex": "\\moveright{5pt}{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded lspace=\"5pt\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "smash-top",
+   "latex": "\\smash[t]{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mpadded height=\"0px\"><mrow><mi>x</mi></mrow></mpadded></mrow></math>"
+  },
+  {
+   "id": "mathchoice-block",
+   "latex": "\\mathchoice{D}{T}{S}{SS}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mi>D</mi></mrow></math>"
+  },
+  {
+   "id": "leftroot-uproot",
+   "latex": "\\sqrt[\\leftroot{2}\\uproot{4} 3]{x}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mroot><mrow><mi>x</mi></mrow><mn>3</mn></mroot></mrow></math>"
+  },
+  {
+   "id": "eqalign",
+   "latex": "\\eqalign{a &= b \\cr c &= d}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable displaystyle=\"true\" columnspacing=\"0em\"><mtr><mtd><mi>a</mi></mtd><mtd><mo>&#x0003D;</mo><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mo>&#x0003D;</mo><mi>d</mi></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "align-nonumber",
+   "latex": "\\begin{align} x &= 1 \\nonumber \\\\ y &= 2 \\end{align}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable displaystyle=\"true\" rowspacing=\"3pt\" columnspacing=\"0em 2em\"><mtr><mtd columnalign=\"right\"><mi>x</mi></mtd><mtd columnalign=\"left\"><mi /><mo>&#x0003D;</mo><mn>1</mn></mtd></mtr><mtr><mtd columnalign=\"right\"><mi>y</mi></mtd><mtd columnalign=\"left\"><mi /><mo>&#x0003D;</mo><mn>2</mn></mtd><mtd><mtext>(1)</mtext></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "align-notag",
+   "latex": "\\begin{align} x &= 1 \\notag \\\\ y &= 2 \\end{align}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mtable displaystyle=\"true\" rowspacing=\"3pt\" columnspacing=\"0em 2em\"><mtr><mtd columnalign=\"right\"><mi>x</mi></mtd><mtd columnalign=\"left\"><mi /><mo>&#x0003D;</mo><mn>1</mn></mtd></mtr><mtr><mtd columnalign=\"right\"><mi>y</mi></mtd><mtd columnalign=\"left\"><mi /><mo>&#x0003D;</mo><mn>2</mn></mtd><mtd><mtext>(1)</mtext></mtd></mtr></mtable></mrow></math>"
+  },
+  {
+   "id": "newenvironment-multi-node",
+   "latex": "\\newenvironment{wrapper}{a +}{+ c} \\begin{wrapper} b \\end{wrapper}",
+   "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mrow><mi>a</mi><mo>&#x0002B;</mo><mi>b</mi><mo>&#x0002B;</mo><mi>c</mi></mrow></mrow></math>"
+  }
+ ]
+}

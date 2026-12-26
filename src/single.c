@@ -8,57 +8,23 @@
 
 static int write_single_header(FILE *index_file, Inputs inputs,
                                const MdDoc *toc_doc,
-                               AnchorLocationArray anchor_locations,
-                               bool *has_code_block) {
-  if (fputs("<!doctype html>\n"
-            "<html lang='en'>\n"
-            "  <head>\n"
-            "    <meta charset='utf-8'>\n"
-            "    <meta name='viewport' content='width=device-width, "
-            "initial-scale=1.0, viewport-fit=cover'>\n",
-            index_file) == EOF ||
-      html_theme_init(index_file) != 0 ||
-      fputs("    <meta name='description' content='", index_file) == EOF ||
-      html_write_escaped(index_file, inputs.project_name) != 0 ||
-      fputs(" documentation'>\n"
-            "    <link rel='icon' href='favicon.svg'>\n",
-            index_file) == EOF ||
+                               AnchorLocationArray anchor_locations) {
+  if (html_write_head_start(index_file, nullptr, inputs.project_name,
+                            " documentation") != 0 ||
       html_css(index_file) != 0 || fputs("    <title>", index_file) == EOF ||
       html_write_escaped(index_file, inputs.project_name) != 0 ||
-      fputs("</title>\n"
-            "  </head>\n"
-            "  <body>\n"
-            "  <a class='skip-link' href='#main-content'>Skip to main "
-            "content</a>\n"
-            "  <input type='checkbox' id='sidebar-checkbox' aria-hidden='true' "
-            "tabindex='-1' style='display: none;'>\n"
-            "    <div class='body'>\n"
-            "      <header class='nav-top-container'>\n"
-            "    <nav class='nav-top' aria-label='Documentation controls'>\n"
-            "      <button type='button' class='sidebar-toggle' "
-            "title='Toggle table of contents' "
-            "aria-label='Toggle table of contents' aria-controls='sidebar' "
-            "aria-expanded='true'></button>"
-            "    <button type='button' class='theme-toggle' "
-            "title='Switch to dark theme' "
-            "aria-label='Switch to dark theme' "
-            "aria-pressed='false'></button>"
-            "    </nav>\n"
-            "    </header>\n"
-            "    <nav id='sidebar' class='sidebar' "
-            "aria-label='Table of contents'>\n",
-            index_file) == EOF)
+      fputs("</title>\n", index_file) == EOF ||
+      html_write_body_nav_start(index_file, nullptr, false) != 0 ||
+      html_write_sidebar_start(index_file) != 0)
     return -1;
 
-  int toc_code =
-      toc_doc != nullptr
-          ? mmdoc_render_toc_single_from_doc(toc_doc, inputs.toc_path,
-                                             index_file, anchor_locations)
-          : mmdoc_render_toc_single(inputs.toc_path, index_file,
-                                    anchor_locations);
-  if (toc_code < 0)
+  int toc_rc = toc_doc != nullptr
+                   ? mmdoc_render_toc_single_from_doc(
+                         toc_doc, inputs.toc_path, index_file, anchor_locations)
+                   : mmdoc_render_toc_single(inputs.toc_path, index_file,
+                                             anchor_locations);
+  if (toc_rc != 0)
     return -1;
-  *has_code_block = toc_code != 0;
 
   if (fputs("    </nav>\n"
             "    <section id='main'>\n"
@@ -107,8 +73,8 @@ int mmdoc_single_stream_open(MmdocSingleStream *stream, Inputs inputs,
   if (stream->io_buf != nullptr)
     setvbuf(stream->file, stream->io_buf, _IOFBF, 65536);
 
-  if (write_single_header(stream->file, inputs, toc_doc, anchor_locations,
-                          &stream->has_code_block) != 0) {
+  if (write_single_header(stream->file, inputs, toc_doc, anchor_locations) !=
+      0) {
     mmdoc_single_stream_abort(stream);
     return -1;
   }
@@ -116,8 +82,7 @@ int mmdoc_single_stream_open(MmdocSingleStream *stream, Inputs inputs,
 }
 
 int mmdoc_single_stream_write_chapter(MmdocSingleStream *stream,
-                                      const MmdocBuf *single_html,
-                                      bool has_code_block) {
+                                      const MmdocBuf *single_html) {
   if (stream->failed || stream->file == nullptr)
     return -1;
   if (single_html->len > 0) {
@@ -129,7 +94,6 @@ int mmdoc_single_stream_write_chapter(MmdocSingleStream *stream,
       return -1;
     }
   }
-  stream->has_code_block = stream->has_code_block || has_code_block;
   return 0;
 }
 

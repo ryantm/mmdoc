@@ -22,7 +22,6 @@ typedef struct {
   char *search_io_buf;
   AssetHashState search_hash;
   size_t chapters_committed;
-  bool any_code_blocks;
   bool failed;
 } MmdocMultiStream;
 
@@ -37,7 +36,7 @@ typedef struct {
 
 [[nodiscard]] int mmdoc_multi_stream_commit_chapter(
     MmdocMultiStream *ms, const AnchorLocation *chapter,
-    const MmdocBuf *full_md, const MmdocBuf *search_json, bool has_code_block);
+    const MmdocBuf *full_md, const MmdocBuf *search_json);
 
 [[nodiscard]] int
 mmdoc_multi_stream_finish(MmdocMultiStream *ms, Inputs inputs,

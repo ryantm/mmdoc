@@ -19,9 +19,6 @@ typedef struct {
 void mmdoc_buf_init(MmdocBuf *buf, size_t initial_cap);
 void mmdoc_buf_free(MmdocBuf *buf);
 [[nodiscard]] int mmdoc_buf_reserve(MmdocBuf *buf, size_t extra);
-[[nodiscard]] int mmdoc_buf_append(MmdocBuf *buf, const char *data, size_t len);
-[[nodiscard]] int mmdoc_buf_append_html_escaped(MmdocBuf *out, const char *s,
-                                                size_t len, bool esc_sq);
 
 typedef struct {
   size_t offset;
@@ -45,7 +42,6 @@ typedef struct {
   size_t md_patches_used;
   MmdocBuf search_json;
   MmdocBuf warnings;
-  bool has_code_block;
 } ChapterOutputs;
 
 void chapter_outputs_free_patches(ChapterOutputs *out);
@@ -63,12 +59,11 @@ typedef struct {
   MmdocBuf html;
   size_t *url_slots;
   size_t url_slots_used;
-  bool has_code_block;
 } MmdocTocHtml;
 
 void mmdoc_toc_html_free(MmdocTocHtml *toc);
 
-/* Returns code-block presence (0/1), or -1 on input/output failure. */
+/* Returns 0 on success, or -1 on input/output failure. */
 [[nodiscard]] int mmdoc_render_to_buf(const char *file_path, render_type type,
                                       AnchorLocationArray anchor_locations,
                                       const char *multipage_url,

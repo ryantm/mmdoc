@@ -3,6 +3,7 @@
 #include "fast_scan.h"
 #include "highlight.h"
 #include "html.h"
+#include "math.h"
 #include "md.h"
 #include "types.h"
 #include <ctype.h>
@@ -67,10 +68,6 @@ static inline int buf_append(MmdocBuf *buf, const char *data, size_t len) {
   return 0;
 }
 
-int mmdoc_buf_append(MmdocBuf *buf, const char *data, size_t len) {
-  return buf_append(buf, data, len);
-}
-
 static inline int buf_append_str(MmdocBuf *buf, const char *str) {
   return buf_append(buf, str, strlen(str));
 }
@@ -102,7 +99,6 @@ void chapter_outputs_free(ChapterOutputs *out) {
   mmdoc_buf_free(&out->full_md);
   mmdoc_buf_free(&out->search_json);
   mmdoc_buf_free(&out->warnings);
-  out->has_code_block = false;
 }
 
 static int write_staged_flush(FILE *f, char *stage, size_t *used) {
@@ -228,11 +224,6 @@ static int buf_append_html_escaped(MmdocBuf *out, const char *s, size_t len,
     i++;
   }
   return 0;
-}
-
-int mmdoc_buf_append_html_escaped(MmdocBuf *out, const char *s, size_t len,
-                                  bool esc_sq) {
-  return buf_append_html_escaped(out, s, len, esc_sq);
 }
 
 static constexpr unsigned char href_safe_lut[256] = {
@@ -765,7 +756,7 @@ static void render_alt_text(const MdDoc *doc, uint32_t root_id, MmdocBuf *out,
       }
       stack[sp++] = n->next_sibling;
     }
-    if (n->type == MD_TEXT || n->type == MD_CODE) {
+    if (n->type == MD_TEXT || n->type == MD_CODE || n->type == MD_MATH_INLINE) {
       if (buf_append_html_escaped(out, md_text_ptr(doc, n), n->text_len, 0) !=
           0)
         *failed = 1;
@@ -1108,6 +1099,26 @@ static void html_render_inlines(HtmlWriter *w, uint32_t parent) {
       if (buf_append(w->html, "<code>", 6) != 0 ||
           buf_append_html_escaped(w->html, p, n->text_len, 0) != 0 ||
           buf_append(w->html, "</code>", 7) != 0) {
+        w->failed = 1;
+        break;
+      }
+      if (w->plain != nullptr && n->text_len > 0 &&
+          buf_append(w->plain, p, n->text_len) != 0)
+        w->failed = 1;
+      break;
+    }
+    case MD_MATH_INLINE: {
+      const char *p = md_text_ptr(doc, n);
+      bool disp = n->info != 0;
+      if (disp) {
+        if (buf_append(w->html, "<span class=\"mmdoc-math-display\">", 33) !=
+                0 ||
+            mmdoc_render_math(w->html, p, n->text_len, true) != 0 ||
+            buf_append(w->html, "</span>", 7) != 0) {
+          w->failed = 1;
+          break;
+        }
+      } else if (mmdoc_render_math(w->html, p, n->text_len, false) != 0) {
         w->failed = 1;
         break;
       }
@@ -1603,6 +1614,14 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
         lang = info;
     }
     if (w->balance_raw_html) {
+      if (lang_len == 4 && ci_equals_lit(lang, 4, "math")) {
+        if (buf_append(w->html, "<div class=\"mmdoc-math-display\">", 32) !=
+                0 ||
+            mmdoc_render_math(w->html, p, n->text_len, true) != 0 ||
+            buf_append(w->html, "</div>\n", 7) != 0)
+          w->failed = 1;
+        break;
+      }
       if (lang_len > 0) {
         if (buf_append(w->html, "<pre><code class=\"language-", 27) != 0 ||
             buf_append_html_escaped(w->html, lang, lang_len, 0) != 0 ||
@@ -1633,6 +1652,26 @@ static void html_render_block_ex(HtmlWriter *w, uint32_t id, int tight,
           buf_append(w->html, "</code></pre>\n", 14) != 0)
         w->failed = 1;
     }
+    break;
+  }
+
+  case MD_MATH_BLOCK: {
+    const char *p = md_text_ptr(doc, n);
+    if (w->plain != nullptr) {
+      if (w->plain->len > 0 && w->plain->data[w->plain->len - 1] != '\n' &&
+          buf_append(w->plain, "\n\n", 2) != 0) {
+        w->failed = 1;
+        return;
+      }
+      if (n->text_len > 0 && buf_append(w->plain, p, n->text_len) != 0) {
+        w->failed = 1;
+        return;
+      }
+    }
+    if (buf_append(w->html, "<div class=\"mmdoc-math-display\">", 32) != 0 ||
+        mmdoc_render_math(w->html, p, n->text_len, true) != 0 ||
+        buf_append(w->html, "</div>\n", 7) != 0)
+      w->failed = 1;
     break;
   }
 
@@ -2217,6 +2256,17 @@ static void md_render_inlines(MdWriter *w, uint32_t parent) {
           w->failed = 1;
       break;
     }
+    case MD_MATH_INLINE: {
+      const char *p = md_text_ptr(doc, n);
+      bool disp = n->info != 0;
+      const char *delim = disp ? "$$" : "$";
+      size_t dlen = disp ? 2 : 1;
+      if (buf_append(w->out, delim, dlen) != 0 ||
+          (n->text_len > 0 && buf_append(w->out, p, n->text_len) != 0) ||
+          buf_append(w->out, delim, dlen) != 0)
+        w->failed = 1;
+      break;
+    }
     case MD_HTML_INLINE:
       if (buf_append(w->out, md_text_ptr(doc, n), n->text_len) != 0)
         w->failed = 1;
@@ -2459,6 +2509,37 @@ static void md_render_block(MdWriter *w, uint32_t id) {
     }
     break;
   }
+  case MD_MATH_BLOCK: {
+    const char *p = md_text_ptr(doc, n);
+    size_t len = n->text_len;
+    while (len > 0 && p[len - 1] == '\n')
+      len--;
+    if (buf_append(w->out, "$$", 2) != 0) {
+      w->failed = 1;
+      break;
+    }
+    md_nl(w);
+    if (len > 0) {
+      size_t pos = 0;
+      int first = 1;
+      while (pos <= len && !w->failed) {
+        const char *nl = memchr(p + pos, '\n', len - pos);
+        size_t ll = nl ? (size_t)(nl - (p + pos)) : (len - pos);
+        if (!first)
+          md_nl(w);
+        first = 0;
+        if (ll > 0 && buf_append(w->out, p + pos, ll) != 0)
+          w->failed = 1;
+        if (!nl)
+          break;
+        pos = (size_t)(nl - p) + 1;
+      }
+      md_nl(w);
+    }
+    if (!w->failed && buf_append(w->out, "$$", 2) != 0)
+      w->failed = 1;
+    break;
+  }
   case MD_HTML_BLOCK: {
     const char *p = md_text_ptr(doc, n);
     size_t len = n->text_len;
@@ -2651,7 +2732,6 @@ static int render_chapter_impl(const MdDoc *doc, const AnchorLocation *chapter,
                                MmdocBuf *scratch_plain, ChapterOutputs *out,
                                int balance_raw_html) {
   memset(out, 0, sizeof(*out));
-  out->has_code_block = doc->has_code_block;
 
   size_t est_html = doc->src_len + (doc->src_len >> 1) + 256;
   mmdoc_buf_init(&out->single_html, est_html);
@@ -2729,14 +2809,12 @@ void mmdoc_toc_html_free(MmdocTocHtml *toc) {
   free(toc->url_slots);
   toc->url_slots = nullptr;
   toc->url_slots_used = 0;
-  toc->has_code_block = false;
 }
 
 int mmdoc_render_toc_multipage_from_doc(const MdDoc *doc, const char *file_path,
                                         AnchorLocationArray anchor_locations,
                                         MmdocTocHtml *out_toc) {
   *out_toc = (MmdocTocHtml){};
-  out_toc->has_code_block = doc->has_code_block;
   mmdoc_buf_init(&out_toc->html, doc->src_len * 2 + 256);
   HtmlWriter hw = {
       .doc = doc,
@@ -2781,7 +2859,6 @@ static int render_doc_to_buf_impl(const MdDoc *doc, const char *file_path,
                                   const char *multipage_url, MmdocBuf *out_html,
                                   int balance_raw_html, int toc_mode) {
   *out_html = (MmdocBuf){};
-  bool has_code = doc->has_code_block;
   mmdoc_buf_init(out_html, doc->src_len * 2 + 256);
   HtmlWriter hw = {
       .doc = doc,
@@ -2805,7 +2882,7 @@ static int render_doc_to_buf_impl(const MdDoc *doc, const char *file_path,
     mmdoc_buf_free(out_html);
     return -1;
   }
-  return has_code;
+  return 0;
 }
 
 static int render_to_buf_impl(const char *file_path, render_type type,
@@ -2823,6 +2900,14 @@ static int render_to_buf_impl(const char *file_path, render_type type,
   return rc;
 }
 
+static int write_buf_and_free(MmdocBuf *html, FILE *output_file) {
+  bool write_failed = (html->len > 0 && fwrite(html->data, 1, html->len,
+                                               output_file) != html->len) ||
+                      ferror(output_file) != 0;
+  mmdoc_buf_free(html);
+  return write_failed ? -1 : 0;
+}
+
 int mmdoc_render_to_buf(const char *file_path, render_type type,
                         AnchorLocationArray anchor_locations,
                         const char *multipage_url, MmdocBuf *out_html) {
@@ -2834,42 +2919,27 @@ int mmdoc_render_part(const char *file_path, FILE *output_file,
                       render_type type, AnchorLocationArray anchor_locations,
                       const char *multipage_url) {
   MmdocBuf html;
-  int has_code = mmdoc_render_to_buf(file_path, type, anchor_locations,
-                                     multipage_url, &html);
-  if (has_code < 0)
+  if (mmdoc_render_to_buf(file_path, type, anchor_locations, multipage_url,
+                          &html) != 0)
     return -1;
-  bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
-                                              output_file) != html.len) ||
-                      ferror(output_file) != 0;
-  mmdoc_buf_free(&html);
-  return write_failed ? -1 : has_code;
+  return write_buf_and_free(&html, output_file);
 }
 
 int mmdoc_render_toc_single_from_doc(const MdDoc *doc, const char *file_path,
                                      FILE *output_file,
                                      AnchorLocationArray anchor_locations) {
   MmdocBuf html;
-  int has_code = render_doc_to_buf_impl(doc, file_path, RENDER_TYPE_SINGLE,
-                                        anchor_locations, "", &html, 1, 1);
-  if (has_code < 0)
+  if (render_doc_to_buf_impl(doc, file_path, RENDER_TYPE_SINGLE,
+                             anchor_locations, "", &html, 1, 1) != 0)
     return -1;
-  bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
-                                              output_file) != html.len) ||
-                      ferror(output_file) != 0;
-  mmdoc_buf_free(&html);
-  return write_failed ? -1 : has_code;
+  return write_buf_and_free(&html, output_file);
 }
 
 int mmdoc_render_toc_single(const char *file_path, FILE *output_file,
                             AnchorLocationArray anchor_locations) {
   MmdocBuf html;
-  int has_code = render_to_buf_impl(file_path, RENDER_TYPE_SINGLE,
-                                    anchor_locations, "", &html, 1, 1);
-  if (has_code < 0)
+  if (render_to_buf_impl(file_path, RENDER_TYPE_SINGLE, anchor_locations, "",
+                         &html, 1, 1) != 0)
     return -1;
-  bool write_failed = (html.len > 0 && fwrite(html.data, 1, html.len,
-                                              output_file) != html.len) ||
-                      ferror(output_file) != 0;
-  mmdoc_buf_free(&html);
-  return write_failed ? -1 : has_code;
+  return write_buf_and_free(&html, output_file);
 }

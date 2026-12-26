@@ -561,8 +561,87 @@ nav.sidebar li + li {
   margin-top: 0.12rem;
 }
 
-nav.sidebar li:not(:has(> a)) {
+nav.sidebar li:not(:has(> a)):not(.sidebar-branch) {
   padding-left: 0.7rem;
+}
+
+.sidebar-branch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.sidebar-branch-row > a,
+.sidebar-branch-row > .sidebar-branch-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar-branch-label {
+  display: block;
+  padding: 0.44rem 0.7rem;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.38;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.sidebar-branch-label p {
+  margin: 0;
+}
+
+.sidebar-branch-label:has(a) {
+  padding: 0;
+  cursor: default;
+}
+
+.sidebar-branch-label:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-branch-toggle {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  appearance: none;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.sidebar-branch-toggle:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-branch-toggle::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.75px 1.75px 0;
+  transform: translateX(-1px) rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.sidebar-branch-toggle[aria-expanded="true"]::before {
+  transform: translateY(-1px) rotate(45deg);
+}
+
+nav.sidebar li.sidebar-branch[data-collapsed="true"] > ul,
+nav.sidebar li.sidebar-branch[data-collapsed="true"] > ol {
+  display: none;
 }
 
 nav.sidebar a {
@@ -913,6 +992,141 @@ main .admonition > :last-child {
   margin-bottom: 0;
 }
 
+/* Pre-rendered MathML typography & helpers */
+math {
+  font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math",
+    "Apple Symbols", math;
+  font-size: 1.05em;
+}
+
+math[display="block"] {
+  font-size: 1.12em;
+}
+
+.mmdoc-math-display {
+  display: block;
+  margin: 1.25rem 0;
+  padding: 0.25rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.mmdoc-math-boxed {
+  border: 1px solid currentColor;
+  padding: 0.2em 0.35em;
+}
+
+.mmdoc-math-colorbox {
+  padding: 0.12em 0.3em;
+  border-radius: 3px;
+}
+
+.mmdoc-math-fcolorbox {
+  border: 1px solid currentColor;
+  padding: 0.12em 0.3em;
+  border-radius: 3px;
+}
+
+.mmdoc-math-cancel {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.05em),
+    currentColor calc(50% - 0.02em),
+    currentColor calc(50% + 0.02em),
+    transparent calc(50% + 0.05em)
+  );
+}
+
+.mmdoc-math-bcancel {
+  background: linear-gradient(
+    to bottom right,
+    transparent calc(50% - 0.05em),
+    currentColor calc(50% - 0.02em),
+    currentColor calc(50% + 0.02em),
+    transparent calc(50% + 0.05em)
+  );
+}
+
+.mmdoc-math-xcancel {
+  background:
+    linear-gradient(
+      to top right,
+      transparent calc(50% - 0.05em),
+      currentColor calc(50% - 0.02em),
+      currentColor calc(50% + 0.02em),
+      transparent calc(50% + 0.05em)
+    ),
+    linear-gradient(
+      to bottom right,
+      transparent calc(50% - 0.05em),
+      currentColor calc(50% - 0.02em),
+      currentColor calc(50% + 0.02em),
+      transparent calc(50% + 0.05em)
+    );
+}
+
+.mmdoc-math-sout {
+  text-decoration: line-through;
+}
+
+mtable.mmdoc-math-cases mtd {
+  text-align: left;
+  padding: 0.15em 0.45em;
+}
+
+mtable.mmdoc-math-align mtd {
+  padding: 0.15em 0.2em;
+}
+
+mtable.mmdoc-math-array mtd {
+  padding: 0.15em 0.45em;
+}
+
+mtable.mmdoc-math-array mtd.mmdoc-col-vl {
+  border-left: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtd.mmdoc-col-vld {
+  border-left: 1px dashed currentColor;
+}
+
+mtable.mmdoc-math-array mtd[data-vr="1"] {
+  border-right: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hline-top mtd {
+  border-top: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hline-bot mtd {
+  border-bottom: 1px solid currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hdash-top mtd {
+  border-top: 1px dashed currentColor;
+}
+
+mtable.mmdoc-math-array mtr.mmdoc-row-hdash-bot mtd {
+  border-bottom: 1px dashed currentColor;
+}
+
+mtable.mmdoc-math-substack {
+  font-size: 0.75em;
+}
+
+mtable.mmdoc-math-tagged {
+  width: 100%;
+}
+
+mtd.mmdoc-math-tag {
+  text-align: right;
+  padding-left: 1.5em;
+}
+
 code {
   padding: 0.14em 0.38em;
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
@@ -1149,7 +1363,8 @@ pre code {
   }
 
   .nav-top button,
-  .nav-top a {
+  .nav-top a,
+  .sidebar-branch-toggle {
     border: 1px solid ButtonBorder;
   }
 
@@ -1213,8 +1428,12 @@ pre code {
     break-after: avoid;
   }
 
-  main :is(pre, blockquote, .admonition, tr) {
+  main :is(pre, blockquote, .admonition, tr, .mmdoc-math-display) {
     break-inside: avoid;
+  }
+
+  .mmdoc-math-display {
+    overflow: visible;
   }
 
   pre code {

@@ -1168,9 +1168,13 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
   BracketOpener *brackets = stack_brackets;
   size_t nbrackets = 0, cap_brackets = 32;
 
-  /* Memoize backtick run lengths (1..63) that have no matching closer ahead. */
+  /* Memoize backtick run lengths (1..63) and math delimiters with no closer. */
   uint8_t failed_bt[64];
   memset(failed_bt, 0, sizeof(failed_bt));
+  uint8_t failed_ddollar = 0;
+  uint8_t failed_bt_dollar = 0;
+  uint8_t failed_esc_paren = 0;
+  uint8_t failed_esc_bracket = 0;
 
   const char *p = start;
   while (p < end && !doc->parse_error) {
@@ -1223,10 +1227,196 @@ static void parse_inlines_range(MdDoc *doc, uint32_t parent, const char *start,
           p++;
         continue;
       }
+      /* MathJax escaped-backslash delimiters: \\(...\\) and \\[...\\] */
+      if (p + 2 < end && p[1] == '\\' && (p[2] == '(' || p[2] == '[')) {
+        bool is_disp = (p[2] == '[');
+        uint8_t *failed_flag =
+            is_disp ? &failed_esc_bracket : &failed_esc_paren;
+        if (!*failed_flag) {
+          char close_ch = is_disp ? ']' : ')';
+          const char *ms = p + 3;
+          const char *q = ms;
+          const char *me = nullptr;
+          while (q + 2 < end) {
+            if (q[0] == '\\' && q[1] == '\\' && q[2] == close_ch) {
+              me = q;
+              break;
+            }
+            q++;
+          }
+          if (me != nullptr && me > ms) {
+            uint32_t mid = node_new(doc, MD_MATH_INLINE);
+            if (mid != 0) {
+              doc->nodes[mid].info = is_disp ? 1 : 0;
+              size_t mlen = (size_t)(me - ms);
+              if (ms >= doc->src && ms <= doc->src + doc->src_len) {
+                doc->nodes[mid].text_off = (uint32_t)(ms - doc->src);
+                doc->nodes[mid].text_len = (uint32_t)mlen;
+              } else {
+                uint32_t moff = pool_copy(doc, ms, mlen);
+                if (moff != UINT32_MAX) {
+                  doc->nodes[mid].text_off = moff;
+                  doc->nodes[mid].text_len = (uint32_t)mlen;
+                  doc->nodes[mid].flags |= MD_F_TEXT_POOL;
+                }
+              }
+              node_append(doc, parent, mid);
+            }
+            p = me + 3;
+            continue;
+          }
+          *failed_flag = 1;
+        }
+      }
       if (p + 1 < end && is_ascii_punct((unsigned char)p[1])) {
         append_text_node(doc, parent, p + 1, 1, 0);
         p += 2;
         continue;
+      }
+      append_text_node(doc, parent, p, 1, 0);
+      p++;
+      continue;
+    }
+
+    if (c == '$') {
+      /* Inline display math: $$ ... $$ */
+      if (p + 1 < end && p[1] == '$') {
+        if (!failed_ddollar) {
+          const char *ms = p + 2;
+          const char *q = ms;
+          const char *me = nullptr;
+          while (q + 1 < end) {
+            if (*q == '\\' && q + 1 < end) {
+              q += 2;
+              continue;
+            }
+            if (q[0] == '$' && q[1] == '$') {
+              me = q;
+              break;
+            }
+            q++;
+          }
+          if (me != nullptr) {
+            const char *ts = ms;
+            const char *te = me;
+            while (ts < te && (*ts == ' ' || *ts == '\t'))
+              ts++;
+            while (te > ts && (te[-1] == ' ' || te[-1] == '\t'))
+              te--;
+            if (te > ts) {
+              uint32_t mid = node_new(doc, MD_MATH_INLINE);
+              if (mid != 0) {
+                doc->nodes[mid].info = 1; /* display */
+                size_t mlen = (size_t)(te - ts);
+                if (ts >= doc->src && ts <= doc->src + doc->src_len) {
+                  doc->nodes[mid].text_off = (uint32_t)(ts - doc->src);
+                  doc->nodes[mid].text_len = (uint32_t)mlen;
+                } else {
+                  uint32_t moff = pool_copy(doc, ts, mlen);
+                  if (moff != UINT32_MAX) {
+                    doc->nodes[mid].text_off = moff;
+                    doc->nodes[mid].text_len = (uint32_t)mlen;
+                    doc->nodes[mid].flags |= MD_F_TEXT_POOL;
+                  }
+                }
+                node_append(doc, parent, mid);
+              }
+              p = me + 2;
+              continue;
+            }
+          } else {
+            failed_ddollar = 1;
+          }
+        }
+        append_text_node(doc, parent, p, 2, 0);
+        p += 2;
+        continue;
+      }
+
+      /* GitHub backtick inline math: $`...`$ */
+      if (p + 1 < end && p[1] == '`') {
+        if (!failed_bt_dollar) {
+          const char *ms = p + 2;
+          const char *q = ms;
+          const char *me = nullptr;
+          while (q + 1 < end) {
+            if (q[0] == '`' && q[1] == '$') {
+              me = q;
+              break;
+            }
+            q++;
+          }
+          if (me != nullptr && me > ms) {
+            uint32_t mid = node_new(doc, MD_MATH_INLINE);
+            if (mid != 0) {
+              doc->nodes[mid].info = 0;
+              size_t mlen = (size_t)(me - ms);
+              if (ms >= doc->src && ms <= doc->src + doc->src_len) {
+                doc->nodes[mid].text_off = (uint32_t)(ms - doc->src);
+                doc->nodes[mid].text_len = (uint32_t)mlen;
+              } else {
+                uint32_t moff = pool_copy(doc, ms, mlen);
+                if (moff != UINT32_MAX) {
+                  doc->nodes[mid].text_off = moff;
+                  doc->nodes[mid].text_len = (uint32_t)mlen;
+                  doc->nodes[mid].flags |= MD_F_TEXT_POOL;
+                }
+              }
+              node_append(doc, parent, mid);
+            }
+            p = me + 2;
+            continue;
+          }
+          failed_bt_dollar = 1;
+        }
+        append_text_node(doc, parent, p, 1, 0);
+        p++;
+        continue;
+      }
+
+      /* Standard inline math: $...$ (Pandoc / GitHub currency-safe rules, O(N))
+       */
+      if (p + 1 < end && p[1] != ' ' && p[1] != '\t' && p[1] != '\n' &&
+          p[1] != '\r') {
+        const char *ms = p + 1;
+        const char *q = ms;
+        const char *me = nullptr;
+        while (q < end) {
+          if (*q == '\\' && q + 1 < end) {
+            q += 2;
+            continue;
+          }
+          if (*q == '$') {
+            if (q > ms && q[-1] != ' ' && q[-1] != '\t' && q[-1] != '\n' &&
+                q[-1] != '\r' &&
+                (q + 1 >= end || !isdigit((unsigned char)q[1]))) {
+              me = q;
+            }
+            break;
+          }
+          q++;
+        }
+        if (me != nullptr) {
+          uint32_t mid = node_new(doc, MD_MATH_INLINE);
+          if (mid != 0) {
+            doc->nodes[mid].info = 0;
+            size_t mlen = (size_t)(me - ms);
+            if (ms >= doc->src && ms <= doc->src + doc->src_len) {
+              doc->nodes[mid].text_off = (uint32_t)(ms - doc->src);
+              doc->nodes[mid].text_len = (uint32_t)mlen;
+            } else {
+              uint32_t moff = pool_copy(doc, ms, mlen);
+              if (moff != UINT32_MAX) {
+                doc->nodes[mid].text_off = moff;
+                doc->nodes[mid].text_len = (uint32_t)mlen;
+                doc->nodes[mid].flags |= MD_F_TEXT_POOL;
+              }
+            }
+            node_append(doc, parent, mid);
+          }
+          p = me + 1;
+          continue;
+        }
       }
       append_text_node(doc, parent, p, 1, 0);
       p++;
@@ -1721,7 +1911,7 @@ static void extract_plain_title(MdDoc *doc, uint32_t root_id, char **buf,
     }
 
     const MdNode *n = &doc->nodes[c];
-    if (n->type == MD_TEXT || n->type == MD_CODE) {
+    if (n->type == MD_TEXT || n->type == MD_CODE || n->type == MD_MATH_INLINE) {
       if (n->text_len > 0) {
         size_t need = 0;
         if (ckd_add(&need, *len, n->text_len) || ckd_add(&need, need, 1)) {
@@ -2544,6 +2734,84 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
                          bool collect_meta, int depth,
                          int *had_direct_blank_out);
 
+static bool is_math_fence_open(const char *s, size_t len, int *kind_out,
+                               const char **inline_s, size_t *inline_l) {
+  /* kind 1: $$ ... $$ (single-line) or $$ (multi-line)
+   * kind 2: \\[ ... \\] (single-line) or \\[ (multi-line) */
+  *inline_s = nullptr;
+  *inline_l = 0;
+  size_t end = len;
+  while (end > 0 && (s[end - 1] == ' ' || s[end - 1] == '\t'))
+    end--;
+  if (end >= 2 && s[0] == '$' && s[1] == '$') {
+    if (end == 2) {
+      *kind_out = 1;
+      return true;
+    }
+    if (end >= 4 && s[end - 2] == '$' && s[end - 1] == '$') {
+      const char *cs = s + 2;
+      size_t cl = end - 4;
+      /* Ensure no unescaped $$ inside */
+      bool inner_dd = false;
+      for (size_t k = 0; k + 1 < cl; k++) {
+        if (cs[k] == '\\' && k + 1 < cl) {
+          k++;
+          continue;
+        }
+        if (cs[k] == '$' && cs[k + 1] == '$') {
+          inner_dd = true;
+          break;
+        }
+      }
+      if (!inner_dd) {
+        while (cl > 0 && (*cs == ' ' || *cs == '\t')) {
+          cs++;
+          cl--;
+        }
+        while (cl > 0 && (cs[cl - 1] == ' ' || cs[cl - 1] == '\t'))
+          cl--;
+        *kind_out = 1;
+        *inline_s = cs;
+        *inline_l = cl;
+        return true;
+      }
+    }
+  }
+  if (end >= 3 && s[0] == '\\' && s[1] == '\\' && s[2] == '[') {
+    if (end == 3) {
+      *kind_out = 2;
+      return true;
+    }
+    if (end >= 6 && s[end - 3] == '\\' && s[end - 2] == '\\' &&
+        s[end - 1] == ']') {
+      const char *cs = s + 3;
+      size_t cl = end - 6;
+      while (cl > 0 && (*cs == ' ' || *cs == '\t')) {
+        cs++;
+        cl--;
+      }
+      while (cl > 0 && (cs[cl - 1] == ' ' || cs[cl - 1] == '\t'))
+        cl--;
+      *kind_out = 2;
+      *inline_s = cs;
+      *inline_l = cl;
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool is_math_fence_close(const char *s, size_t len, int kind) {
+  size_t end = len;
+  while (end > 0 && (s[end - 1] == ' ' || s[end - 1] == '\t'))
+    end--;
+  if (kind == 1)
+    return end == 2 && s[0] == '$' && s[1] == '$';
+  if (kind == 2)
+    return end == 3 && s[0] == '\\' && s[1] == '\\' && s[2] == ']';
+  return false;
+}
+
 static int line_breaks_lazy(LineView lv) {
   size_t b = 0;
   size_t ind = count_indent(lv.s, lv.len, &b);
@@ -2551,13 +2819,16 @@ static int line_breaks_lazy(LineView lv) {
     return 0;
   const char *t = lv.s + b;
   size_t tl = lv.len - b;
-  int hl = 0, ord = 0, snum = 1;
+  int hl = 0, ord = 0, snum = 1, mkind = 0;
   char fc = 0, ldel = 0;
-  size_t fl = 0, il = 0, hsl = 0, mc = 0, mb = 0, ac = 0, atl = 0, aal = 0;
-  const char *hs = nullptr, *is = nullptr, *ats = nullptr, *aas = nullptr;
+  size_t fl = 0, il = 0, hsl = 0, mc = 0, mb = 0, ac = 0, atl = 0, aal = 0,
+         ml = 0;
+  const char *hs = nullptr, *is = nullptr, *ats = nullptr, *aas = nullptr,
+             *ms = nullptr;
   if (t[0] == '>' || is_thematic_break(t, tl) ||
       parse_atx_heading(t, tl, &hl, &hs, &hsl) ||
       parse_fence_open(t, tl, &fc, &fl, &is, &il) ||
+      is_math_fence_open(t, tl, &mkind, &ms, &ml) ||
       parse_admon_open(t, tl, &ac, &ats, &atl, &aas, &aal) ||
       count_admon_close_colons(t, tl) >= 3 ||
       detect_html_block_type(t, tl) > 0 ||
@@ -2873,7 +3144,6 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
             doc->nodes[cid].text_off = coff;
             doc->nodes[cid].text_len = (uint32_t)cbuf.len;
             doc->nodes[cid].flags |= MD_F_TEXT_POOL;
-            doc->has_code_block = true;
             node_append(doc, parent, cid);
           }
         }
@@ -3141,7 +3411,6 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           if (cid != 0) {
             doc->nodes[cid].col = cur_col;
             doc->nodes[cid].flags |= MD_F_FENCED;
-            doc->has_code_block = true;
             if (can_zero_copy && zc_end > zc_start) {
               doc->nodes[cid].text_off = (uint32_t)(zc_start - doc->src);
               doc->nodes[cid].text_len = (uint32_t)(zc_end - zc_start);
@@ -3166,6 +3435,81 @@ static void parse_blocks(MdDoc *doc, uint32_t parent, const LineView *lines,
           }
         }
         free(cbuf.data);
+        i = j;
+        continue;
+      }
+
+      /* 4b2. Display Math Block: $$ ... $$ or \\[ ... \\] */
+      int mkind = 0;
+      const char *minline_s = nullptr;
+      size_t minline_l = 0;
+      if (is_math_fence_open(trimmed, tlen, &mkind, &minline_s, &minline_l)) {
+        if (in_para) {
+          if (p_contiguous)
+            finalize_paragraph(doc, parent, p_src_start,
+                               (size_t)(p_src_end - p_src_start), 1, p_col);
+          else
+            finalize_paragraph(doc, parent, pbuf.data, pbuf.len, 0, p_col);
+          pbuf.len = 0;
+          p_contiguous = 0;
+        }
+        if (minline_s != nullptr) {
+          uint32_t mid = node_new(doc, MD_MATH_BLOCK);
+          if (mid != 0) {
+            doc->nodes[mid].col = cur_col;
+            if (minline_s >= doc->src && minline_s <= doc->src + doc->src_len) {
+              doc->nodes[mid].text_off = (uint32_t)(minline_s - doc->src);
+              doc->nodes[mid].text_len = (uint32_t)minline_l;
+            } else if (minline_l > 0) {
+              uint32_t moff = pool_copy(doc, minline_s, minline_l);
+              if (moff != UINT32_MAX) {
+                doc->nodes[mid].text_off = moff;
+                doc->nodes[mid].text_len = (uint32_t)minline_l;
+                doc->nodes[mid].flags |= MD_F_TEXT_POOL;
+              }
+            }
+            node_append(doc, parent, mid);
+          }
+          i++;
+          continue;
+        }
+        size_t j = i + 1;
+        ScratchBuf mbuf = {};
+        while (j < nlines) {
+          size_t jb = 0;
+          size_t jind = count_indent(lines[j].s, lines[j].len, &jb);
+          if (jind < 4 &&
+              is_math_fence_close(lines[j].s + jb, lines[j].len - jb, mkind)) {
+            j++;
+            break;
+          }
+          if (!doc->meta_only) {
+            if (mbuf.len > 0)
+              sbuf_append_char(&mbuf, '\n');
+            LineView sub =
+                indent > 0 ? strip_columns(lines[j], indent) : lines[j];
+            sbuf_append(&mbuf, sub.s, sub.len);
+          }
+          j++;
+        }
+        if (mbuf.failed) {
+          doc->parse_error = true;
+        } else {
+          uint32_t mid = node_new(doc, MD_MATH_BLOCK);
+          if (mid != 0) {
+            doc->nodes[mid].col = cur_col;
+            if (mbuf.len > 0) {
+              uint32_t moff = pool_copy(doc, mbuf.data, mbuf.len);
+              if (moff != UINT32_MAX) {
+                doc->nodes[mid].text_off = moff;
+                doc->nodes[mid].text_len = (uint32_t)mbuf.len;
+                doc->nodes[mid].flags |= MD_F_TEXT_POOL;
+              }
+            }
+            node_append(doc, parent, mid);
+          }
+        }
+        free(mbuf.data);
         i = j;
         continue;
       }

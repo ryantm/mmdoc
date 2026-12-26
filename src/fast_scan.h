@@ -77,19 +77,20 @@ static inline uint64_t mmdoc_swar_unescape_mask(uint64_t w) {
 }
 
 static inline uint64_t mmdoc_swar_inline_mask(uint64_t w) {
-  /* Exact 11 inline_special bytes:
+  /* Exact 12 inline_special bytes:
    *   '\n' (0x0A) | '*' (0x2A)  -> (b & ~0x20) == 0x0A
    *   '[' (0x5B) | '_' (0x5F)   -> (b & ~0x04) == 0x5B
    *   '\\' (0x5C) | ']' (0x5D)  -> (b & ~0x01) == 0x5C
-   *   plus '\r', '!', '&', '<', '`' */
+   *   plus '\r', '!', '$', '&', '<', '`' */
   uint64_t nl_st = w & ~(MMDOC_SWAR_LO * 0x20ULL);
   uint64_t lb_us = w & ~(MMDOC_SWAR_LO * 0x04ULL);
   uint64_t bs_rb = w & ~(MMDOC_SWAR_LO * 0x01ULL);
-  uint64_t m =
-      mmdoc_swar_byte_bits(nl_st, '\n') | mmdoc_swar_byte_bits(lb_us, '[') |
-      mmdoc_swar_byte_bits(bs_rb, '\\') | mmdoc_swar_byte_bits(w, '\r') |
-      mmdoc_swar_byte_bits(w, '!') | mmdoc_swar_byte_bits(w, '&') |
-      mmdoc_swar_byte_bits(w, '<') | mmdoc_swar_byte_bits(w, '`');
+  uint64_t m = mmdoc_swar_byte_bits(nl_st, '\n') |
+               mmdoc_swar_byte_bits(lb_us, '[') |
+               mmdoc_swar_byte_bits(bs_rb, '\\') |
+               mmdoc_swar_byte_bits(w, '\r') | mmdoc_swar_byte_bits(w, '!') |
+               mmdoc_swar_byte_bits(w, '$') | mmdoc_swar_byte_bits(w, '&') |
+               mmdoc_swar_byte_bits(w, '<') | mmdoc_swar_byte_bits(w, '`');
   return m & MMDOC_SWAR_HI;
 }
 
@@ -138,7 +139,8 @@ static inline bool mmdoc_is_unescape_special(unsigned char c) {
 
 static inline bool mmdoc_is_inline_special(unsigned char c) {
   return c == '\n' || c == '\r' || c == '`' || c == '*' || c == '_' ||
-         c == '[' || c == ']' || c == '!' || c == '<' || c == '\\' || c == '&';
+         c == '[' || c == ']' || c == '!' || c == '$' || c == '<' ||
+         c == '\\' || c == '&';
 }
 
 /* Single-load LUTs for short strings & <8-byte tails (avoids multi-branch
@@ -153,8 +155,8 @@ static constexpr unsigned char mmdoc_lut_md[256] = {
 };
 
 static constexpr unsigned char mmdoc_lut_inline[256] = {
-    ['\n'] = 1, ['\r'] = 1, ['`'] = 1, ['*'] = 1,  ['_'] = 1, ['['] = 1,
-    [']'] = 1,  ['!'] = 1,  ['<'] = 1, ['\\'] = 1, ['&'] = 1,
+    ['\n'] = 1, ['\r'] = 1, ['`'] = 1, ['*'] = 1, ['_'] = 1,  ['['] = 1,
+    [']'] = 1,  ['!'] = 1,  ['$'] = 1, ['<'] = 1, ['\\'] = 1, ['&'] = 1,
 };
 
 /* On little-endian targets, ctzll(mask) >> 3 yields the exact byte offset

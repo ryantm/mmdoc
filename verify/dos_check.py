@@ -26,6 +26,11 @@ def gen_cases(n: int) -> dict[str, str]:
         "hl_rust_raw_unclosed": "```rust\nr" + "#" * 64 + '"' + ('"' + "#" * 63) * (n // 64) + "\n```\n",
         "hl_bash_cmd_subst": "```bash\n" + "$(" * (n // 4) + "x" + ")" * (n // 4) + "\n```\n",
         "hl_xml_comment_dash": "```xml\n<!--" + "-- " * (n // 3) + "\n```\n",
+        "math_deep_braces": "$$\n" + "{" * (n // 4) + "x" + "}" * (n // 4) + "\n$$\n",
+        "math_unclosed_dollars": "$a " * (n // 3) + "\n",
+        "math_many_inline": "$x_1 + y^2$ " * (n // 12) + "\n",
+        "math_macro_bomb": "$$\\def\\a{\\a\\a}\\a$$\n" * min(n // 20, 200),
+        "math_large_matrix": "$$\n\\begin{pmatrix}" + "a & b \\\\ " * (n // 10) + "\\end{pmatrix}\n$$\n",
     }
 
 

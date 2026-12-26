@@ -7,6 +7,7 @@ src = [
   'highlight.c',
   'html.c',
   'inputs.c',
+  'math.c',
   'md.c',
   'mkdir_p.c',
   'multi.c',

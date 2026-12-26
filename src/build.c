@@ -708,11 +708,10 @@ int mmdoc_build(Inputs inputs) {
           if (local.warnings.len > 0)
             fwrite(local.warnings.data, 1, local.warnings.len, stderr);
           if (mmdoc_single_stream_write_chapter(&single_stream,
-                                                &local.single_html,
-                                                local.has_code_block) != 0 ||
-              mmdoc_multi_stream_commit_chapter(
-                  &multi_stream, chapter, &local.full_md, &local.search_json,
-                  local.has_code_block) != 0)
+                                                &local.single_html) != 0 ||
+              mmdoc_multi_stream_commit_chapter(&multi_stream, chapter,
+                                                &local.full_md,
+                                                &local.search_json) != 0)
             failed = true;
         }
         chapter_outputs_free(&local);
@@ -786,12 +785,12 @@ int mmdoc_build(Inputs inputs) {
               &toc_anchor_locations.array[page_indices[commit_k]];
           if (item.warnings.len > 0)
             fwrite(item.warnings.data, 1, item.warnings.len, stderr);
-          bool commit_err = mmdoc_single_stream_write_chapter(
-                                &single_stream, &item.single_html,
-                                item.has_code_block) != 0 ||
-                            mmdoc_multi_stream_commit_chapter(
-                                &multi_stream, chapter, &item.full_md,
-                                &item.search_json, item.has_code_block) != 0;
+          bool commit_err =
+              mmdoc_single_stream_write_chapter(&single_stream,
+                                                &item.single_html) != 0 ||
+              mmdoc_multi_stream_commit_chapter(&multi_stream, chapter,
+                                                &item.full_md,
+                                                &item.search_json) != 0;
           chapter_outputs_free(&item);
           if (commit_err) {
             pthread_mutex_lock(&sctx.mu);

@@ -199,29 +199,6 @@ int test_multipage_render(char *example, AnchorLocationArray anchor_locations) {
   return failed;
 }
 
-int test_code_block_detection(char *example, int expected) {
-  char input_path[PATH_MAX];
-  snprintf(input_path, sizeof(input_path), "%s%s/input.md", TEST_EXAMPLE_DIR,
-           example);
-  FILE *output = tmpfile();
-  if (output == nullptr)
-    return 1;
-
-  AnchorLocationArray empty_anchor_locations;
-  init_anchor_location_array(&empty_anchor_locations, 0);
-  int got = mmdoc_render_part(input_path, output, RENDER_TYPE_SINGLE,
-                              empty_anchor_locations, "/");
-  free_anchor_location_array(&empty_anchor_locations);
-  fclose(output);
-
-  if (got != expected) {
-    printf("%s code block detection failed\n", example);
-    return 1;
-  }
-  printf("%s code block detection passed\n", example);
-  return 0;
-}
-
 int test_e007() {
   AnchorLocationArray anchor_locations;
   init_anchor_location_array(&anchor_locations, 1);
@@ -1231,7 +1208,7 @@ static int test_definition_list_continuations(void) {
   fclose(out);
 
   int passed =
-      anchor_rc == 0 && found_dd_span && found_dd_note && rc == 1 &&
+      anchor_rc == 0 && found_dd_span && found_dd_note && rc == 0 &&
       !file_contains(out_path, "```nix") &&
       file_contains(out_path, "<pre><code class=\"language-nix\">{") &&
       file_contains(out_path, "  networking.hostName = &quot;dexter&quot;;") &&
@@ -2498,6 +2475,93 @@ static int test_syntax_highlighting(void) {
   return f ? 1 : 0;
 }
 
+static int test_prerendered_math_and_collapsible_sidebar(void) {
+  char root[] = "/tmp/mmdoc-math-sidebar-XXXXXX";
+  if (mkdtemp(root) == nullptr)
+    return 1;
+
+  char src_dir[PATH_MAX], out_dir[PATH_MAX], toc_path[PATH_MAX],
+      page_path[PATH_MAX], sub_path[PATH_MAX];
+  char single_out[PATH_MAX], multi_out[PATH_MAX], sub_out[PATH_MAX],
+      md_out[PATH_MAX];
+  snprintf(src_dir, sizeof(src_dir), "%s/src", root);
+  snprintf(out_dir, sizeof(out_dir), "%s/out", root);
+  snprintf(toc_path, sizeof(toc_path), "%s/toc.md", src_dir);
+  snprintf(page_path, sizeof(page_path), "%s/math.md", src_dir);
+  snprintf(sub_path, sizeof(sub_path), "%s/sub.md", src_dir);
+  snprintf(single_out, sizeof(single_out), "%s/single/index.html", out_dir);
+  snprintf(multi_out, sizeof(multi_out), "%s/multi/index.html", out_dir);
+  snprintf(sub_out, sizeof(sub_out), "%s/multi/sub/index.html", out_dir);
+  snprintf(md_out, sizeof(md_out), "%s/multi/llms-full.txt", out_dir);
+
+  const char *toc_md = "# Docs\n\n"
+                       "* [Math](#math)\n"
+                       "  * [Sub 1](#sub1)\n"
+                       "  * [Sub 2](#sub2)\n"
+                       "  * [Sub 3](#sub3)\n"
+                       "  * [Sub 4](#sub4)\n"
+                       "  * [Sub 5](#sub5)\n"
+                       "  * [Sub 6](#sub6)\n"
+                       "  * [Sub 7](#sub7)\n"
+                       "* [Short](#short)\n"
+                       "  * [Only One](#only1)\n";
+
+  const char *math_md =
+      "# Calculus & $O(n)$ {#math}\n\n"
+      "Inline $e^{i\\pi} + 1 = 0$ and price $5 to $10.\n\n"
+      "$$\n"
+      "\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n"
+      "$$\n\n"
+      "```math\n"
+      "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}\n"
+      "```\n\n"
+      "## Sub 1 {#sub1}\n## Sub 2 {#sub2}\n## Sub 3 {#sub3}\n"
+      "## Sub 4 {#sub4}\n## Sub 5 {#sub5}\n## Sub 6 {#sub6}\n"
+      "## Sub 7 {#sub7}\n";
+
+  const char *sub_md = "# Short {#short}\n\n## Only One {#only1}\n";
+
+  if (mkdir_p(src_dir) != 0 || write_text_file(toc_path, toc_md) != 0 ||
+      write_text_file(page_path, math_md) != 0 ||
+      write_text_file(sub_path, sub_md) != 0) {
+    rm_rf(root);
+    return 1;
+  }
+
+  int rc = run_mmdoc_build("MathDocs", src_dir, out_dir);
+  int c_rc = (rc == 0);
+  int c_s_inline = file_contains(single_out, "<math><msup>");
+  int c_s_disp = file_contains(single_out, "<math display=\"block\">");
+  int c_s_frac = file_contains(single_out, "<mfrac>");
+  int c_s_tbl = file_contains(single_out, "<mtable>");
+  int c_s_curr = file_contains(single_out, "price $5 to $10.");
+  int c_m_inline = file_contains(multi_out, "<math><msup>");
+  int c_m_disp = file_contains(multi_out, "<math display=\"block\">");
+  int c_no_js = !file_contains(single_out, "mathjax") &&
+                !file_contains(multi_out, "mathjax") &&
+                !file_contains(single_out, "katex") &&
+                !file_contains(multi_out, "katex");
+  int c_md = file_contains(md_out, "$e^{i\\pi} + 1 = 0$") &&
+             file_contains_before(md_out, "$$", "\\int_0^\\infty");
+  int c_sb = file_contains(single_out, "setupCollapsibleSidebar") &&
+             file_contains(single_out, "mmdoc-sidebar-collapsed:") &&
+             file_contains(single_out, "sidebar-branch-toggle");
+  int ok = c_rc && c_s_inline && c_s_disp && c_s_frac && c_s_tbl && c_s_curr &&
+           c_m_inline && c_m_disp && c_no_js && c_md && c_sb;
+
+  rm_rf(root);
+  if (!ok) {
+    printf("FAIL: prerendered math and collapsible sidebar site test failed "
+           "(rc=%d s_in=%d s_d=%d frac=%d tbl=%d curr=%d m_in=%d m_d=%d "
+           "nojs=%d md=%d sb=%d)\n",
+           c_rc, c_s_inline, c_s_disp, c_s_frac, c_s_tbl, c_s_curr, c_m_inline,
+           c_m_disp, c_no_js, c_md, c_sb);
+    return 1;
+  }
+  printf("prerendered math and collapsible sidebar site test passed\n");
+  return 0;
+}
+
 int main(void) {
   int num_failed = 0;
   int num_tests = 0;
@@ -2516,10 +2580,6 @@ int main(void) {
   num_failed += test_mkdir_p_and_symlink_loop();
   num_tests++;
   num_failed += test_render("e001");
-  num_tests++;
-  num_failed += test_code_block_detection("e001", 0);
-  num_tests++;
-  num_failed += test_code_block_detection("e012", 1);
   num_tests++;
   num_failed += test_title("e001", "Header");
   num_tests++;
@@ -2598,6 +2658,8 @@ int main(void) {
   num_failed += test_lighthouse_semantics_and_highlighting();
   num_tests++;
   num_failed += test_syntax_highlighting();
+  num_tests++;
+  num_failed += test_prerendered_math_and_collapsible_sidebar();
   num_tests++;
 
   printf("%d of %d tests passed.", num_tests - num_failed, num_tests);

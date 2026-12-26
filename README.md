@@ -4,7 +4,7 @@
 
 `mmdoc` turns a directory of CommonMark Markdown files and a `toc.md` into:
 
-- Multi-page HTML documentation with lazy client-side full-text search, syntax highlighting, and light/dark themes (`OUT/multi/`)
+- Multi-page HTML documentation with lazy client-side full-text search, build-time syntax highlighting, pre-rendered MathML math, collapsible nested sidebar navigation, and light/dark themes (`OUT/multi/`)
 - A self-contained single-page HTML document (`OUT/single/index.html`)
 - Agent-friendly Markdown chapters (`OUT/multi/llms.txt`, `OUT/multi/llms-full.txt`, and per-chapter `index.md`)
 

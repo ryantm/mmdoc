@@ -2,18 +2,39 @@
 /* CBMC harness for src/html.c (escaping & URL encoding) and XXH64 chunk
  * invariance (matching src/asset.c). */
 #include "asset.h"
-#include "html.h"
 #include <assert.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Stub asset_write_to_file so html.c links cleanly without #embed blobs. */
+/* Stub asset_write_to_file so html.c compiles cleanly without #embed blobs. */
 int asset_write_to_file(FILE *file, AssetId id) {
   (void)file;
   (void)id;
   return 0;
 }
+
+typedef struct {
+  char data[32];
+  size_t len;
+} MockOut;
+
+static size_t mock_fwrite(const void *ptr, size_t size, size_t nmemb,
+                          FILE *stream) {
+  MockOut *m = (MockOut *)(void *)stream;
+  size_t n = size * nmemb;
+  assert(m->len + n <= sizeof(m->data));
+  const char *src = ptr;
+  for (size_t i = 0; i < n; i++)
+    m->data[m->len + i] = src[i];
+  m->len += n;
+  return nmemb;
+}
+
+#define fwrite mock_fwrite
+#include "../../src/html.c"
+#undef fwrite
 
 unsigned char nondet_uchar(void);
 size_t nondet_size_t(void);
@@ -138,21 +159,20 @@ static uint64_t h_final(const AssetHashState *s) {
   return h64;
 }
 
-int main(void) {
-  /* 1. html_escape_string: output never contains raw '<', '>', '\'', '"' */
+void proof_html_escape_and_url(void) {
+  /* 1. html_write_escaped: output never contains raw '<', '>', '\'', '"' */
   char in[5];
   for (int i = 0; i < 4; i++)
     in[i] = (char)nondet_uchar();
   in[4] = '\0';
-  char *esc = html_escape_string(in);
-  if (esc != nullptr) {
-    for (size_t i = 0; esc[i] != '\0'; i++) {
-      assert(esc[i] != '<');
-      assert(esc[i] != '>');
-      assert(esc[i] != '\'');
-      assert(esc[i] != '"');
-    }
-    free(esc);
+  MockOut esc = {};
+  int rc = html_write_escaped((FILE *)(void *)&esc, in);
+  assert(rc == 0);
+  for (size_t i = 0; i < esc.len; i++) {
+    assert(esc.data[i] != '<');
+    assert(esc.data[i] != '>');
+    assert(esc.data[i] != '\'');
+    assert(esc.data[i] != '"');
   }
 
   /* 2. mmdoc_url_encode_path: output contains only RFC3986 safe chars + '%' */
@@ -164,7 +184,9 @@ int main(void) {
     }
     free(enc);
   }
+}
 
+void proof_xxh64_chunk_invariance(void) {
   /* 3. Streaming XXH64 chunk-split invariance across arbitrary split point */
   unsigned char msg[40];
   for (int i = 0; i < 40; i++)
@@ -183,5 +205,10 @@ int main(void) {
   h_feed(&chunked, msg + split, len - split);
 
   assert(h_final(&whole) == h_final(&chunked));
+}
+
+int main(void) {
+  proof_html_escape_and_url();
+  proof_xxh64_chunk_invariance();
   return 0;
 }

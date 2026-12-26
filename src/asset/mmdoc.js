@@ -109,6 +109,213 @@ function setupSidebar() {
 
 setupSidebar()
 
+//// Collapsible nested sidebar entries
+const SIDEBAR_AUTO_COLLAPSE_DESCENDANTS = 6
+const SIDEBAR_AUTO_COLLAPSE_TOTAL = 24
+const SIDEBAR_AUTO_COLLAPSE_LARGE_BRANCH = 3
+
+function getSidebarCollapseStorageKey() {
+  const baseEl = document.querySelector('base[href]')
+  let scope
+  if (baseEl !== null) {
+    try {
+      scope = new URL('.', document.baseURI).pathname
+    } catch (error) {
+      scope = normalizedPagePath(window.location.pathname)
+    }
+  } else {
+    scope = normalizedPagePath(window.location.pathname)
+  }
+  return `mmdoc-sidebar-collapsed:${scope}`
+}
+
+function loadSidebarCollapseState(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw)
+      return {}
+    const parsed = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed))
+      return parsed
+  } catch (error) {}
+  return {}
+}
+
+function saveSidebarCollapseState(storageKey, state) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state))
+  } catch (error) {}
+}
+
+function setSidebarBranchCollapsed(branch, collapsed) {
+  const expanded = !collapsed
+  branch.dataset.collapsed = String(collapsed)
+  const toggle = branch.querySelector(':scope > .sidebar-branch-row > .sidebar-branch-toggle')
+  const label = branch.dataset.branchLabel || 'section'
+  if (toggle !== null) {
+    toggle.setAttribute('aria-expanded', String(expanded))
+    const actionLabel = expanded ? `Collapse ${label}` : `Expand ${label}`
+    toggle.setAttribute('aria-label', actionLabel)
+    toggle.setAttribute('title', actionLabel)
+  }
+  for (let i = 0; i < branch.children.length; i++) {
+    const child = branch.children[i]
+    if (child.tagName === 'UL' || child.tagName === 'OL')
+      child.hidden = collapsed
+  }
+}
+
+function setupCollapsibleSidebar() {
+  const sidebar = document.querySelector('nav.sidebar')
+  if (sidebar === null)
+    return
+
+  const allItems = sidebar.querySelectorAll('li')
+  const totalItems = allItems.length
+  const storageKey = getSidebarCollapseStorageKey()
+  const savedState = loadSidebarCollapseState(storageKey)
+  const seenIds = new Map()
+  let sublistCounter = 0
+
+  for (let i = 0; i < allItems.length; i++) {
+    const li = allItems[i]
+    const sublists = []
+    for (let j = 0; j < li.children.length; j++) {
+      const child = li.children[j]
+      if (child.tagName === 'UL' || child.tagName === 'OL')
+        sublists.push(child)
+    }
+    if (sublists.length === 0)
+      continue
+
+    /* Compute nesting depth (1 = top-level li with nested list) */
+    let depth = 0
+    let cur = li.parentElement
+    while (cur !== null && cur !== sidebar) {
+      if (cur.tagName === 'UL' || cur.tagName === 'OL')
+        depth++
+      cur = cur.parentElement
+    }
+
+    let descendantCount = 0
+    for (let j = 0; j < sublists.length; j++)
+      descendantCount += sublists[j].querySelectorAll('li').length
+
+    /* Collect header nodes (everything before the first nested list) */
+    const headerNodes = []
+    for (let node = li.firstChild; node !== null; node = node.nextSibling) {
+      if (node.nodeType === 1 && (node.tagName === 'UL' || node.tagName === 'OL'))
+        break
+      headerNodes.push(node)
+    }
+
+    let directLink = null
+    for (let j = 0; j < headerNodes.length; j++) {
+      const node = headerNodes[j]
+      if (node.nodeType === 1 && node.tagName === 'A') {
+        directLink = node
+        break
+      }
+      if (node.nodeType === 1) {
+        const innerLink = node.querySelector('a')
+        if (innerLink !== null) {
+          directLink = innerLink
+          break
+        }
+      }
+    }
+
+    let labelText = ''
+    if (directLink !== null) {
+      labelText = (directLink.textContent || '').trim()
+    } else {
+      for (let j = 0; j < headerNodes.length; j++)
+        labelText += headerNodes[j].textContent || ''
+      labelText = labelText.trim()
+    }
+
+    let baseId = ''
+    if (directLink !== null && directLink.getAttribute('href')) {
+      baseId = `href:${directLink.getAttribute('href')}`
+    } else {
+      baseId = `text:${depth}:${labelText}`
+    }
+    const occ = (seenIds.get(baseId) || 0) + 1
+    seenIds.set(baseId, occ)
+    const entryId = occ === 1 ? baseId : `${baseId}#${occ}`
+
+    li.classList.add('sidebar-branch')
+    li.dataset.tocId = entryId
+    li.dataset.branchLabel = labelText || 'section'
+
+    /* Assign deterministic IDs to nested lists for aria-controls */
+    const controlledIds = []
+    for (let j = 0; j < sublists.length; j++) {
+      if (!sublists[j].id)
+        sublists[j].id = `sidebar-sublist-${++sublistCounter}`
+      controlledIds.push(sublists[j].id)
+    }
+
+    const row = document.createElement('div')
+    row.className = 'sidebar-branch-row'
+
+    if (directLink !== null && headerNodes.every(n => n === directLink ||
+        (n.nodeType === 3 && n.textContent.trim() === ''))) {
+      for (let j = 0; j < headerNodes.length; j++) {
+        if (headerNodes[j] !== directLink)
+          headerNodes[j].remove()
+      }
+      row.appendChild(directLink)
+    } else {
+      const labelEl = document.createElement('div')
+      labelEl.className = 'sidebar-branch-label'
+      for (let j = 0; j < headerNodes.length; j++)
+        labelEl.appendChild(headerNodes[j])
+      if (directLink === null) {
+        labelEl.addEventListener('click', () => {
+          const next = li.dataset.collapsed !== 'true'
+          li.dataset.userState = 'true'
+          setSidebarBranchCollapsed(li, next)
+          savedState[entryId] = next
+          saveSidebarCollapseState(storageKey, savedState)
+        })
+      }
+      row.appendChild(labelEl)
+    }
+
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'sidebar-branch-toggle'
+    toggle.setAttribute('aria-controls', controlledIds.join(' '))
+    toggle.addEventListener('click', () => {
+      const next = li.dataset.collapsed !== 'true'
+      li.dataset.userState = 'true'
+      setSidebarBranchCollapsed(li, next)
+      savedState[entryId] = next
+      saveSidebarCollapseState(storageKey, savedState)
+    })
+    row.appendChild(toggle)
+    li.insertBefore(row, sublists[0])
+
+    const shouldAutoCollapse =
+      descendantCount >= SIDEBAR_AUTO_COLLAPSE_DESCENDANTS ||
+      (totalItems >= SIDEBAR_AUTO_COLLAPSE_TOTAL &&
+        (descendantCount >= SIDEBAR_AUTO_COLLAPSE_LARGE_BRANCH || depth >= 2))
+
+    const hasSaved = Object.prototype.hasOwnProperty.call(savedState, entryId)
+    let collapsed
+    if (hasSaved) {
+      li.dataset.userState = 'true'
+      collapsed = Boolean(savedState[entryId])
+    } else {
+      collapsed = shouldAutoCollapse
+    }
+    setSidebarBranchCollapsed(li, collapsed)
+  }
+}
+
+setupCollapsibleSidebar()
+
 function normalizedPagePath(pathname) {
   const withoutIndex = pathname.replace(/\/index\.html?$/i, '')
   return withoutIndex.replace(/\/$/, '') || '/'
@@ -164,6 +371,19 @@ function showCurrentPageInSidebar() {
     prevCurrent.removeAttribute('aria-current')
   if (prevCurrent !== currentPageLink)
     currentPageLink.setAttribute('aria-current', 'page')
+
+  /* Auto-expand strict ancestor branches enclosing the active page unless the
+   * user explicitly collapsed them and saved that preference in localStorage. */
+  const ownLi = currentPageLink.closest('li')
+  let branch = ownLi && ownLi.parentElement
+    ? ownLi.parentElement.closest('li.sidebar-branch')
+    : null
+  while (branch !== null) {
+    if (branch.dataset.collapsed === 'true' && branch.dataset.userState !== 'true')
+      setSidebarBranchCollapsed(branch, false)
+    branch = branch.parentElement ? branch.parentElement.closest('li.sidebar-branch') : null
+  }
+
   scrollSidebarToLink(sidebar, currentPageLink)
 }
 
@@ -236,7 +456,11 @@ function updateScrollableBatch(elems) {
         el.setAttribute('role', 'region')
         el.setAttribute(
           'aria-label',
-          el.tagName === 'TABLE' ? 'Scrollable table' : 'Scrollable code block')
+          el.tagName === 'TABLE'
+            ? 'Scrollable table'
+            : el.classList.contains('mmdoc-math-display')
+              ? 'Scrollable equation'
+              : 'Scrollable code block')
       }
     } else if (el.getAttribute('role') === 'region') {
       el.removeAttribute('tabindex')
@@ -267,7 +491,7 @@ function startScrollableObserver() {
     updateScrollableBatch(toCheck)
   }, { rootMargin: '200px 0px' })
 
-  const elems = Array.from(document.querySelectorAll('main pre code, main table'))
+  const elems = Array.from(document.querySelectorAll('main pre code, main table, main .mmdoc-math-display'))
   let idx = 0
   function observeChunk() {
     const end = Math.min(idx + 50, elems.length)
@@ -289,7 +513,7 @@ function startScrollableObserver() {
 
 window.addEventListener('load', () => {
   const initial = []
-  const elems = document.querySelectorAll('main pre code, main table')
+  const elems = document.querySelectorAll('main pre code, main table, main .mmdoc-math-display')
   const limit = Math.min(elems.length, 6)
   for (let i = 0; i < limit; i++)
     initial.push(elems[i])
