@@ -893,15 +893,31 @@ main table {
   border-radius: 8px;
   border-spacing: 0;
   border-collapse: separate;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 
 main th, main td {
-  padding: 0.65rem 0.9rem;
+  min-width: 8.5rem;
+  padding: 0.7rem 1rem;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+main th:nth-child(n+3):last-child,
+main td:nth-child(n+3):last-child {
+  min-width: 12rem;
+}
+
+main table code {
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 main th {
@@ -1345,6 +1361,16 @@ pre code {
     padding-left: 0.85rem;
   }
 
+  main th, main td {
+    min-width: 6.5rem;
+    padding: 0.55rem 0.8rem;
+  }
+
+  main th:nth-child(n+3):last-child,
+  main td:nth-child(n+3):last-child {
+    min-width: 10rem;
+  }
+
   .chapter-pagination {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1439,5 +1465,15 @@ pre code {
   pre code {
     white-space: pre-wrap;
     overflow-wrap: break-word;
+  }
+
+  main th, main td,
+  main th:nth-child(n+3):last-child,
+  main td:nth-child(n+3):last-child {
+    min-width: 0;
+  }
+
+  main table code {
+    overflow-wrap: anywhere;
   }
 }
